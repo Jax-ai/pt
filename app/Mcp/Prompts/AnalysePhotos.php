@@ -1,0 +1,26 @@
+<?php
+
+namespace App\Mcp\Prompts;
+
+use Laravel\Mcp\Request;
+use Laravel\Mcp\Response;
+use Laravel\Mcp\Server\Attributes\Description;
+use Laravel\Mcp\Server\Prompt;
+
+#[Description('Analyse the latest progress photos against the first set, save the analysis, and adjust the program if needed.')]
+class AnalysePhotos extends Prompt
+{
+    protected string $name = 'analyse_progress_photos';
+
+    public function handle(Request $request): Response
+    {
+        return Response::text(<<<'TXT'
+        Analyse my progress photos.
+        1. list_progress_photos, then get_progress_photos for "first" and "latest" (same poses).
+        2. Assess as an honest physique coach: per region (shoulders, chest, arms, back, core, legs, glutes) score 1–10 and change vs baseline; a visual body-fat range; symmetry; posture; and photo-condition differences (lighting, pump, distance) so they're not mistaken for change.
+        3. Cross-check with get_body_metrics and get_body_scans (weight trend, scan lean/fat split).
+        4. save_photo_analysis with the result (summary, scores, regions, strengths, focus areas, concrete actions).
+        5. If a lagging area needs more work, propose a specific change (e.g. +2 sets/week for side delts via update_template) and ask me before applying it.
+        TXT);
+    }
+}

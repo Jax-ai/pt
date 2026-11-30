@@ -1,0 +1,167 @@
+<?php
+
+namespace App\Services;
+
+use Anthropic\Client;
+use App\Models\BodyScan;
+use App\Models\PhotoAnalysis;
+use App\Models\ProgressPhoto;
+use Illuminate\Support\Collection;
+use RuntimeException;
+
+/**
+ * In-app analysis with the Claude API (vision + structured outputs). Optional: without ANTHROPIC_API_KEY the app
+ * still works and the same analysis is done from Claude through the MCP server (get_progress_photos → save_photo_analysis).
+ */
+class AiAnalyst
+{
+    public function __construct(private ImageService $images) {}
+
+    public function enabled(): bool
+    {
+        return (bool) config('pt.anthropic.api_key');
+    }
+
+    private function client(): Client
+    {
+        if (! $this->enabled()) {
+            throw new RuntimeException('Set ANTHROPIC_API_KEY in .env to run analysis in the app, or ask Claude to analyse via MCP.');
+        }
+
+        return new Client(apiKey: config('pt.anthropic.api_key'));
+    }
+
+    /** @return array<string, mixed> decoded JSON that matches $schema */
+    private function ask(string $system, array $content, array $schema, string $effort = 'high'): array
+    {
+        $message = $this->client()->beta->messages->create(
+            model: config('pt.anthropic.model'),
+            maxTokens: 16000,
+            system: $system,
+            messages: [['role' => 'user', 'content' => $content]],
+            outputConfig: ['effort' => $effort, 'format' => ['type' => 'json_schema', 'schema' => $schema]],
+            fallbacks: 'default',
+            betas: ['server-side-fallback-2026-07-01'],
+        );
+
+        if ($message->stopReason === 'refusal') {
+            throw new RuntimeException('Claude declined this request'.($message->stopDetails?->explanation ? ': '.$message->stopDetails->explanation : '.'));
+        }
+        if ($message->stopReason === 'max_tokens') {
+            throw new RuntimeException('The analysis was cut off. Try fewer photos at once.');
+        }
+        foreach ($message->content as $block) {
+            if ($block->type === 'text') {
+                $data = json_decode($block->text, true);
+                if (is_array($data)) {
+                    return $data + ['_model' => $message->model];
+                }
+            }
+        }
+
+        throw new RuntimeException('No analysis returned.');
+    }
+
+    private function image(string $absolutePath): array
+    {
+        return ['type' => 'image', 'source' => ['type' => 'base64', 'mediaType' => 'image/jpeg', 'data' => base64_encode($this->images->forAi($absolutePath))]];
+    }
+
+    /**
+     * @param  Collection<int, ProgressPhoto>  $photos  photos for one check-in date
+     * @param  Collection<int, ProgressPhoto>  $baseline  earlier photos to compare against (same poses)
+     */
+    public function analysePhotos(Collection $photos, Collection $baseline, array $context): PhotoAnalysis
+    {
+        $content = [];
+        if ($baseline->isNotEmpty()) {
+            $content[] = ['type' => 'text', 'text' => 'BASELINE photos from '.$baseline->first()->date->toDateString().':'];
+            foreach ($baseline as $p) {
+                $content[] = ['type' => 'text', 'text' => 'Baseline – '.$p->poseLabel()];
+                $content[] = $this->image($p->absolutePath());
+            }
+        }
+        $content[] = ['type' => 'text', 'text' => 'CURRENT photos from '.$photos->first()->date->toDateString().':'];
+        foreach ($photos as $p) {
+            $content[] = ['type' => 'text', 'text' => 'Current – '.$p->poseLabel()];
+            $content[] = $this->image($p->absolutePath());
+        }
+        $content[] = ['type' => 'text', 'text' => "Context (JSON):\n".json_encode($context, JSON_PRETTY_PRINT)];
+
+        $system = <<<'TXT'
+        You are an experienced physique coach reviewing progress photos for a natural lifter on a 100-day lean bulk
+        (goal: maximum lean size, gaining ~0.3 kg/week while staying around 13–15% body fat; long-term goal is physique stage prep).
+        Assess what the photos actually show. Be specific and honest, never flattering. Visual body-fat estimates are rough,
+        so give a range. Note photo conditions (lighting, distance, pose, pump) because they change how photos compare;
+        do not read a lighting change as a physique change. Compare with the baseline when it is provided.
+        Score each visible region 1–10 for development relative to a competitive natural physique athlete.
+        Recommendations should be concrete changes to training or nutrition within the program's rules.
+        TXT;
+
+        $region = ['type' => 'object', 'additionalProperties' => false, 'required' => ['region', 'score', 'change', 'notes'], 'properties' => [
+            'region' => ['type' => 'string', 'description' => 'shoulders, chest, arms, back, core, legs, glutes'],
+            'score' => ['type' => 'integer', 'description' => '1–10'],
+            'change' => ['type' => 'string', 'enum' => ['improved', 'same', 'regressed', 'no baseline', 'not visible']],
+            'notes' => ['type' => 'string'],
+        ]];
+        $schema = ['type' => 'object', 'additionalProperties' => false,
+            'required' => ['summary', 'overall_score', 'body_fat_low', 'body_fat_high', 'regions', 'symmetry', 'posture', 'conditions', 'comparison', 'strengths', 'focus_areas', 'recommendations'],
+            'properties' => [
+                'summary' => ['type' => 'string', 'description' => '3–5 sentence overview'],
+                'overall_score' => ['type' => 'integer', 'description' => 'Overall physique development 1–100'],
+                'body_fat_low' => ['type' => 'number'], 'body_fat_high' => ['type' => 'number'],
+                'regions' => ['type' => 'array', 'items' => $region],
+                'symmetry' => ['type' => 'string'], 'posture' => ['type' => 'string'],
+                'conditions' => ['type' => 'string', 'description' => 'Lighting/pose/distance consistency and how it affects comparison'],
+                'comparison' => ['type' => 'string', 'description' => 'What changed versus the baseline, or "No baseline yet"'],
+                'strengths' => ['type' => 'array', 'items' => ['type' => 'string']],
+                'focus_areas' => ['type' => 'array', 'items' => ['type' => 'string']],
+                'recommendations' => ['type' => 'array', 'items' => ['type' => 'string']],
+            ]];
+
+        $r = $this->ask($system, $content, $schema);
+
+        return PhotoAnalysis::create([
+            'date' => $photos->first()->date, 'photo_ids' => $photos->pluck('id')->merge($baseline->pluck('id'))->values()->all(),
+            'compared_to' => $baseline->first()?->date, 'source' => 'app', 'model' => $r['_model'] ?? null,
+            'summary' => $r['summary'], 'scores' => ['overall' => $r['overall_score']], 'regions' => $r['regions'],
+            'recommendations' => ['strengths' => $r['strengths'], 'focus_areas' => $r['focus_areas'], 'actions' => $r['recommendations']],
+            'body_fat_low' => $r['body_fat_low'], 'body_fat_high' => $r['body_fat_high'],
+            'raw' => ['symmetry' => $r['symmetry'], 'posture' => $r['posture'], 'conditions' => $r['conditions'], 'comparison' => $r['comparison']],
+        ]);
+    }
+
+    /** Read the numbers off Technogym / Mywellness body-scan screenshots. */
+    public function extractScan(array $absolutePaths): array
+    {
+        $content = [];
+        foreach ($absolutePaths as $p) {
+            $content[] = $this->image($p);
+        }
+        $content[] = ['type' => 'text', 'text' => 'Extract every body-composition value shown in these screenshots. Use null for anything not shown. Percent values as numbers without the % sign. Date as YYYY-MM-DD.'];
+
+        $props = ['date' => ['type' => ['string', 'null']]];
+        foreach (array_keys(BodyScan::FIELDS) as $f) {
+            $props[$f] = ['type' => ['number', 'null'], 'description' => BodyScan::FIELDS[$f][0].(BodyScan::FIELDS[$f][1] ? ' ('.BodyScan::FIELDS[$f][1].')' : '')];
+        }
+        $schema = ['type' => 'object', 'additionalProperties' => false, 'required' => array_keys($props), 'properties' => $props];
+
+        $r = $this->ask('You read body-composition scan screenshots (Technogym Checkup / Mywellness app) and transcribe the numbers exactly as shown.', $content, $schema, 'medium');
+        unset($r['_model']);
+
+        return $r;
+    }
+
+    /** A coach's narrative on top of the rule-based scan analysis. */
+    public function narrateScan(BodyScan $scan, array $ruleAnalysis): string
+    {
+        $schema = ['type' => 'object', 'additionalProperties' => false, 'required' => ['analysis'], 'properties' => ['analysis' => ['type' => 'string']]];
+        $all = BodyScan::orderBy('date')->get()->map(fn ($s) => collect($s->only(array_merge(['date'], array_keys(BodyScan::FIELDS))))->filter(fn ($v) => $v !== null))->all();
+        $r = $this->ask(
+            'You are a physique coach. Interpret body-composition scans for a natural lifter on a 100-day lean bulk (73 → 77–78 kg, 13–15% fat, +1–2 kg skeletal muscle). Plain language, 2 short paragraphs, then 3 bullet actions. Remember creatine raises body-water and lean readings.',
+            [['type' => 'text', 'text' => "All scans (oldest first):\n".json_encode($all)."\n\nRule-based analysis of the latest scan:\n".json_encode($ruleAnalysis)]],
+            $schema, 'medium');
+
+        return $r['analysis'];
+    }
+}

@@ -1,0 +1,79 @@
+@php use App\Support\Format; @endphp
+<div class="space-y-5">
+    <header class="flex items-center justify-between gap-3 pt-2">
+        <a href="{{ route('today', $d->subDay()->toDateString()) }}" wire:navigate class="btn-ghost size-11 p-0"><x-icon name="chevron-left" /></a>
+        <div class="text-center">
+            <p class="eyebrow">{{ $dayNumber >= 1 && $dayNumber <= 100 ? 'Day '.$dayNumber.' of 100' : ($dayNumber < 1 ? 'Before the program' : 'After the program') }}</p>
+            <h1 class="font-display text-3xl font-bold tracking-wide">{{ $isToday ? 'TODAY' : Str::upper($d->format('D j M')) }}</h1>
+        </div>
+        <a href="{{ route('today', $d->addDay()->toDateString()) }}" wire:navigate class="btn-ghost size-11 p-0"><x-icon name="chevron-right" /></a>
+    </header>
+
+    @if (! $isToday)
+        <div class="text-center"><a href="{{ route('today') }}" wire:navigate class="text-sm text-lime">Back to today</a></div>
+    @endif
+
+    @if ($workout)
+        <section class="card card-pad">
+            <div class="flex flex-wrap items-center gap-2">
+                <span class="chip">{{ $workout->typeLabel() }}</span>
+                @if ($phase)<span class="{{ $phase->is_deload ? 'chip-sky' : 'chip-lime' }}">{{ $phase->label() }} · RIR {{ $phase->rir }}</span>@endif
+                @if ($workout->source !== 'program')<span class="chip-violet"><x-icon name="sparkles" class="size-3.5" /> {{ $workout->source === 'claude' ? 'Built by Claude' : 'Custom' }}</span>@endif
+                @if ($workout->gym)<span class="chip"><x-icon name="pin" class="size-3.5" /> {{ $workout->gym->name }}</span>@endif
+            </div>
+            <h2 class="mt-3 text-2xl font-semibold">{{ $workout->title }}</h2>
+            <p class="mt-1 text-sm text-dim">{{ $workout->focus }} @if($workout->duration)· {{ $workout->duration }}@endif</p>
+            @if ($workout->notes)
+                <div class="mt-4 rounded-xl bg-base p-3.5 text-sm leading-relaxed text-dim">{!! nl2br(e($workout->notes)) !!}</div>
+            @endif
+            @if ($phase?->notes && ! $phase->is_deload)
+                <p class="mt-3 text-xs leading-relaxed text-mute">{{ $phase->notes }}</p>
+            @endif
+            @if ($isToday && $workout->exercises->isNotEmpty())
+                @if ($sessions->where('status', 'completed')->isNotEmpty())
+                    <a href="{{ route('history.show', $sessions->where('status', 'completed')->first()) }}" wire:navigate class="btn-ghost btn-lg mt-5 w-full"><x-icon name="check" class="size-5 text-mint" /> Completed – view session</a>
+                @else
+                    <a href="{{ route('train') }}" wire:navigate class="btn-primary btn-lg mt-5 w-full"><x-icon name="play" class="size-5" /> {{ $active ? 'Resume workout' : 'Start this workout' }}</a>
+                @endif
+            @endif
+        </section>
+
+        <p class="px-1 text-xs text-mute">Warm-up: 5 min on the bike, then 2–3 warm-up sets on the first exercise. Rest 2–3 min on compounds, 60–90 s on isolation.</p>
+
+        <div class="space-y-3">
+            @foreach ($rows as $row)
+                @php $pe = $row['pe']; $ex = $pe->exercise; $prevSuper = $loop->index > 0 ? $rows[$loop->index - 1]['pe']->superset : null; @endphp
+                @if ($pe->superset && $prevSuper === $pe->superset)
+                    <div class="-my-1.5 flex justify-center"><span class="chip-violet text-[10px]">Superset {{ $pe->superset }}</span></div>
+                @endif
+                <article class="card flex gap-3.5 p-3.5">
+                    <x-exercise-sheet :exercise="$ex" class="shrink-0">
+                        <x-demo :exercise="$ex" class="size-24 rounded-xl sm:size-28" />
+                    </x-exercise-sheet>
+                    <div class="min-w-0 flex-1">
+                        <div class="flex items-start justify-between gap-2">
+                            <h3 class="font-semibold leading-snug">{{ $ex->name }}</h3>
+                            <span class="shrink-0 num text-lg">{{ $pe->prescription() }}</span>
+                        </div>
+                        <p class="text-xs text-mute">{{ $ex->muscleLabel() }}@if ($pe->target_rir) · RIR {{ $pe->target_rir }}@endif</p>
+                        <div class="mt-2 flex flex-wrap gap-1.5">
+                            @if ($row['suggest']['weight'])<span class="chip-lime"><x-icon name="weight" class="size-3.5" /> {{ Format::kg($row['suggest']['weight']) }} {{ $ex->loadLabel() }}</span>@endif
+                            @if ($row['last'])<span class="chip">Last: {{ $row['last']['text'] }}</span>@endif
+                            @if ($pe->technique)<span class="chip-amber">{{ $pe->technique }}</span>@endif
+                            @if ($ex->knee_sensitive)<span class="chip-amber">Knee ≤ 3/10</span>@endif
+                        </div>
+                        @if ($pe->notes)<p class="mt-2 text-xs text-dim">{{ $pe->notes }}</p>@endif
+                    </div>
+                </article>
+            @endforeach
+        </div>
+    @else
+        <section class="card card-pad text-center">
+            <p class="text-lg font-semibold">{{ $dayNumber < 1 ? 'Pre-program' : 'Nothing planned' }}</p>
+            <p class="mt-1 text-sm text-dim">{{ $dayNumber < 1 ? 'Do the strength test before Day 1 so your working weights are set.' : 'Ask Claude to build a workout for this day.' }}</p>
+            @if ($dayNumber < 1)<a href="{{ route('strength-test') }}" wire:navigate class="btn-primary mt-4">Strength test</a>@endif
+        </section>
+    @endif
+
+    <div class="flex justify-center"><a href="{{ route('program') }}" wire:navigate class="btn-quiet"><x-icon name="calendar" class="size-4" /> Full 100-day calendar</a></div>
+</div>

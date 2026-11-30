@@ -1,0 +1,125 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Mcp\Servers\TrainerServer;
+use App\Mcp\Tools;
+use App\Models\CoachNote;
+use App\Models\Gym;
+use App\Models\NutritionTarget;
+use App\Models\PlannedWorkout;
+use App\Models\ProgressPhoto;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
+
+class McpTest extends PtTestCase
+{
+    public function test_http_endpoint_requires_token(): void
+    {
+        config(['pt.mcp_token' => str_repeat('a', 40)]);
+        $init = ['jsonrpc' => '2.0', 'id' => 1, 'method' => 'initialize', 'params' => ['protocolVersion' => '2025-06-18', 'capabilities' => new \stdClass, 'clientInfo' => ['name' => 'test', 'version' => '1']]];
+
+        $this->postJson('/mcp', $init)->assertStatus(401);
+        $this->postJson('/mcp', $init, ['Authorization' => 'Bearer wrong'])->assertStatus(401);
+        $this->postJson('/mcp', $init, ['Authorization' => 'Bearer '.str_repeat('a', 40), 'Accept' => 'application/json, text/event-stream'])->assertOk()->assertSee('PT Coach');
+        $this->postJson('/mcp/'.str_repeat('a', 40), $init, ['Accept' => 'application/json, text/event-stream'])->assertOk();
+        $this->postJson('/mcp/'.str_repeat('b', 40), $init)->assertStatus(401);
+    }
+
+    public function test_read_tools(): void
+    {
+        TrainerServer::tool(Tools\GetOverview::class)->assertOk()->assertSee('Upper (strength)');
+        TrainerServer::tool(Tools\GetProgram::class)->assertOk()->assertSee('Double progression');
+        TrainerServer::tool(Tools\GetWorkouts::class, ['from' => 'day 29', 'to' => 'day 35'])->assertOk()->assertSee('Last set to failure');
+        TrainerServer::tool(Tools\GetSessions::class)->assertOk();
+        TrainerServer::tool(Tools\GetFeedback::class)->assertOk()->assertSee('swaps');
+        TrainerServer::tool(Tools\GetExerciseHistory::class, ['exercise' => 'barbell-bench-press'])->assertOk()->assertSee('next_planned');
+        TrainerServer::tool(Tools\ListExercises::class, ['muscle' => 'chest'])->assertOk()->assertSee('pec-deck');
+        TrainerServer::tool(Tools\GetBodyMetrics::class)->assertOk()->assertSee('calorie_rule');
+        TrainerServer::tool(Tools\GetBodyScans::class)->assertOk()->assertSee('36.3');
+        TrainerServer::tool(Tools\GetGyms::class)->assertOk()->assertSee('hack_squat');
+        TrainerServer::tool(Tools\GetStrengthTests::class)->assertOk();
+        TrainerServer::tool(Tools\ListProgressPhotos::class)->assertOk();
+        TrainerServer::tool(Tools\GetProgressPhotos::class)->assertOk()->assertSee('No progress photos');
+        TrainerServer::tool(Tools\GetScanScreenshots::class)->assertOk();
+    }
+
+    public function test_claude_can_replace_a_day_for_a_home_workout(): void
+    {
+        TrainerServer::tool(Tools\SetWorkout::class, [
+            'date' => 'today', 'title' => 'Home dumbbell upper', 'notes' => 'No gym today – dumbbells to 20 kg.',
+            'exercises' => [
+                ['exercise' => 'dumbbell-floor-press', 'sets' => 4, 'reps' => '10-15', 'rir' => '1-2', 'weight' => 20],
+                ['exercise' => 'one-arm-dumbbell-row', 'sets' => 4, 'reps' => '10-12'],
+                ['exercise' => 'Dumbbell lateral raise', 'sets' => 3, 'reps' => '15-20', 'technique' => 'Myo-reps on the last set'],
+                ['exercise' => 'plank', 'sets' => 3, 'seconds' => 45],
+            ],
+        ])->assertOk()->assertSee('Home dumbbell upper');
+
+        $w = PlannedWorkout::whereDate('date', '2026-12-01')->first();
+        $this->assertTrue($w->is_custom);
+        $this->assertSame('claude', $w->source);
+        $this->assertSame(4, $w->exercises()->count());
+        $this->assertSame(1, CoachNote::where('title', 'like', 'Changed%')->count());
+
+        // Regeneration keeps Claude's day.
+        app(\App\Services\ProgramService::class)->generate(1, 7);
+        $this->assertSame('Home dumbbell upper', $w->fresh()->title);
+
+        $this->actingAs($this->user)->get('/today')->assertSee('Home dumbbell upper')->assertSee('Built by Claude');
+
+        TrainerServer::tool(Tools\SetWorkout::class, ['date' => 'today', 'title' => 'x', 'exercises' => [['exercise' => 'unicorn-press']]])
+            ->assertHasErrors(["Unknown exercise 'unicorn-press'"]);
+    }
+
+    public function test_write_tools(): void
+    {
+        $pe = PlannedWorkout::where('day_number', 2)->first()->exercises()->first();
+        TrainerServer::tool(Tools\UpdateWorkoutExercise::class, ['planned_exercise_id' => $pe->id, 'exercise' => 'leg-press', 'reps' => '10-12', 'weight' => 120, 'notes' => 'Knee: shorter range'])->assertOk();
+        $this->assertSame('leg-press', $pe->fresh()->exercise->slug);
+        $this->assertEquals(120, $pe->fresh()->target_weight);
+
+        TrainerServer::tool(Tools\SetTargetWeights::class, ['exercise' => 'barbell-bench-press', 'weight' => 70, 'from' => 'day 1', 'to' => 'day 28'])->assertOk()->assertSee('"updated": 4');
+
+        TrainerServer::tool(Tools\UpsertGym::class, ['name' => 'Virgin Active', 'equipment' => ['barbell', 'flat_bench', 'dumbbells', 'leg_press', 'cable_station'], 'equipment_notes' => ['dumbbells' => '2.5–50 kg']])->assertOk();
+        $this->assertTrue(Gym::where('name', 'Virgin Active')->first()->has('leg_press'));
+        TrainerServer::tool(Tools\ListExercises::class, ['gym' => 'Virgin Active'])->assertOk()->assertSee('dumbbell-bench-press')->assertDontSee('"slug": "hack-squat"');
+
+        TrainerServer::tool(Tools\SetNutritionTarget::class, ['calories' => 3150, 'carbs' => 430, 'reason' => 'Under +0.2 kg two weeks running'])->assertOk();
+        $this->assertSame(3150, NutritionTarget::forDate('2026-12-01')->calories);
+
+        TrainerServer::tool(Tools\UpsertExercise::class, ['name' => 'Sissy squat (assisted)', 'primary_muscles' => ['quads'], 'region' => 'lower', 'load_type' => 'bodyweight', 'instructions' => ['Hold a post', 'Lean back', 'Stand up']])->assertOk()->assertSee('sissy-squat-assisted');
+
+        TrainerServer::tool(Tools\UpdateTemplate::class, ['cycle_day' => 7, 'exercises' => [
+            ['exercise' => 'cable-lateral-raise', 'sets' => 5, 'reps' => '15-20', 'extra_set_in_intensification' => true],
+            ['exercise' => 'cable-curl', 'sets' => 3, 'reps' => '12-15'],
+        ], 'reason' => 'More side-delt volume'])->assertOk();
+        $this->assertSame(2, PlannedWorkout::where('day_number', 35)->first()->exercises()->count());
+
+        TrainerServer::tool(Tools\RecordBodyScan::class, ['date' => '2027-01-19', 'weight' => 75.4, 'body_fat_pct' => 13.8, 'fat_mass' => 10.4, 'ffm' => 65.0, 'smm' => 37.3, 'ecw' => 17.6, 'tbw' => 47.6, 'phase_angle' => 7.2, 'analysis' => 'Solid lean gain.'])
+            ->assertOk()->assertSee('lean_share');
+
+        TrainerServer::tool(Tools\AddCoachNote::class, ['title' => 'Week 1 review', 'body' => 'Great start.', 'type' => 'weekly_review', 'pinned' => true])->assertOk();
+        TrainerServer::tool(Tools\LogDaily::class, ['weight' => 73.6, 'sleep_hours' => 7.5, 'waist' => 80])->assertOk();
+        TrainerServer::tool(Tools\RegenerateProgram::class, ['from' => 'day 50'])->assertOk();
+    }
+
+    public function test_photos_round_trip(): void
+    {
+        Storage::fake('local');
+        $file = UploadedFile::fake()->image('front.jpg', 1200, 1600);
+        $stored = app(\App\Services\ImageService::class)->store($file, 'progress/2026-12-01');
+        $p = ProgressPhoto::create($stored + ['date' => '2026-12-01', 'pose' => 'front', 'weight' => 73.2]);
+
+        TrainerServer::tool(Tools\GetProgressPhotos::class, ['date' => 'latest'])->assertOk()->assertSee('Front relaxed');
+        TrainerServer::tool(Tools\SavePhotoAnalysis::class, ['date' => '2026-12-01', 'photo_ids' => [$p->id], 'summary' => 'Baseline set.', 'overall_score' => 62,
+            'regions' => [['region' => 'shoulders', 'score' => 6, 'change' => 'no baseline', 'notes' => 'Side delts lag']], 'actions' => ['Add 2 lateral-raise sets']])->assertOk();
+        $this->actingAs($this->user)->get('/photos')->assertOk()->assertSee('Baseline set.')->assertSee('62/100');
+    }
+
+    public function test_prompts(): void
+    {
+        TrainerServer::prompt(\App\Mcp\Prompts\WeeklyCheckin::class)->assertOk()->assertSee('weekly check-in');
+        TrainerServer::prompt(\App\Mcp\Prompts\NoGymWorkout::class, ['equipment' => 'bands'])->assertOk()->assertSee('bands');
+    }
+}
