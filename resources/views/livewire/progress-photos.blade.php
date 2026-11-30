@@ -187,11 +187,12 @@
                         @if ($an->regions)
                             <div class="grid gap-2 sm:grid-cols-2">
                                 @foreach ($an->regions as $r)
-                                    <div class="rounded-lg bg-base p-2.5">
-                                        <div class="flex items-center justify-between"><span class="font-medium capitalize text-fg">{{ $r['region'] }}</span>
-                                            <span class="flex items-center gap-2"><span class="text-[10px] uppercase {{ ($r['change'] ?? '') === 'improved' ? 'text-mint' : (($r['change'] ?? '') === 'regressed' ? 'text-rose' : 'text-mute') }}">{{ $r['change'] ?? '' }}</span><span class="num text-lg text-fg">{{ $r['score'] }}/10</span></span></div>
+                                    {{-- Claude may leave out optional fields (notes, change) over MCP. --}}
+                                    <div class="rounded-lg bg-base p-2.5" wire:key="an-{{ $an->id }}-r-{{ $loop->index }}">
+                                        <div class="flex items-center justify-between"><span class="font-medium capitalize text-fg">{{ $r['region'] ?? '' }}</span>
+                                            <span class="flex items-center gap-2"><span class="text-[10px] uppercase {{ ($r['change'] ?? '') === 'improved' ? 'text-mint' : (($r['change'] ?? '') === 'regressed' ? 'text-rose' : 'text-mute') }}">{{ $r['change'] ?? '' }}</span>@isset($r['score'])<span class="num text-lg text-fg">{{ $r['score'] }}/10</span>@endisset</span></div>
                                         <div class="bar mt-1.5 h-1.5"><span style="width: {{ ($r['score'] ?? 0) * 10 }}%" class="!bg-violet"></span></div>
-                                        <p class="mt-1.5 text-xs">{{ $r['notes'] }}</p>
+                                        @if (! empty($r['notes']))<p class="mt-1.5 text-xs">{{ $r['notes'] }}</p>@endif
                                     </div>
                                 @endforeach
                             </div>

@@ -118,8 +118,8 @@ class McpTest extends PtTestCase
 
         TrainerServer::tool(Tools\GetProgressPhotos::class, ['date' => 'latest'])->assertOk()->assertSee('pose: front');
         TrainerServer::tool(Tools\SavePhotoAnalysis::class, ['date' => '2026-12-01', 'photo_ids' => [$p->id], 'summary' => 'Baseline set.', 'overall_score' => 62,
-            'regions' => [['region' => 'shoulders', 'score' => 6, 'change' => 'no baseline', 'notes' => 'Side delts lag']], 'actions' => ['Add 2 lateral-raise sets']])->assertOk();
-        $this->actingAs($this->user)->get('/photos')->assertOk()->assertSee('Baseline set.')->assertSee('62/100');
+            'regions' => [['region' => 'shoulders', 'score' => 6, 'change' => 'no baseline', 'notes' => 'Side delts lag'], ['region' => 'forearms', 'score' => 5]], 'actions' => ['Add 2 lateral-raise sets']])->assertOk();
+        $this->actingAs($this->user)->get('/photos')->assertOk()->assertSee('Baseline set.')->assertSee('62/100')->assertSee('forearms');
     }
 
     public function test_claude_sorts_unsorted_photos_with_its_own_labels(): void
