@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+# Runs ON THE SERVER after pulling. Usage (from /var/www/pt):
+#   sudo git pull origin main && sudo ./deploy-server.sh
+# .env and storage/ (photos, scans, logs) are gitignored, so pulls never touch them.
+set -euo pipefail
+cd "$(dirname "$0")"
+[ "$(id -u)" -eq 0 ] || { echo "Run with sudo"; exit 1; }
+
+www() { sudo -u www-data "$@"; }
+export npm_config_cache=/tmp/npm-cache-pt   # www-data's home (/var/www) isn't writable
+
+chown -R www-data:www-data .
+www php artisan down --retry=15 || true
+trap 'www php artisan up' EXIT
+
+www composer install --no-dev --optimize-autoloader --no-interaction --quiet
+www npm ci --no-audit --no-fund --loglevel=error
+www npm run build
+www php artisan migrate --force
+www php artisan db:seed --class=ExerciseSeeder --force
+www php artisan optimize:clear >/dev/null
+www php artisan config:cache
+www php artisan view:cache
+www php artisan event:cache
+systemctl reload php8.5-fpm
+
+echo "Deployed $(git rev-parse --short HEAD) → https://pt.jacquespienaar.com"

@@ -32,7 +32,9 @@ php artisan test
 Program config (phases, split, equipment catalogue, strength test): `config/pt.php`. Exercise data: `database/data/exercises.php`.
 
 ## Deploy
-`./deploy.sh` – runs tests, builds, uploads, migrates, caches. Server notes: Apache + PHP-FPM 8.5, vhost
+`/var/www/pt` on the server is a git checkout of `origin/main`. Push, then on the server:
+`cd /var/www/pt && sudo git pull origin main && sudo ./deploy-server.sh` (composer, npm build, migrate, caches).
+`./deploy.sh` does the same from your machine (tests, push, ssh pull). Server notes: Apache + PHP-FPM 8.5, vhost
 `/etc/apache2/sites-available/pt.conf` (Cloudflare-proxied, snakeoil origin cert, `UnsetEnv DB_*` because a server-wide
 config sets DB vars for the WordPress sites). Apache aliases `/icons/` globally, hence `public/app-icons`.
 Optional: `ANTHROPIC_API_KEY` in the server `.env` enables one-tap photo analysis and scan-screenshot reading in the app.
