@@ -1,7 +1,7 @@
 @php use App\Support\Format; @endphp
 <div class="space-y-5">
     <header class="flex items-end justify-between pt-2">
-        <div><p class="eyebrow">Everything you've logged</p><h1 class="mt-1 font-display text-4xl font-bold tracking-wide">PROGRESS</h1></div>
+        <div><p class="eyebrow">Everything you've logged</p><h1 class="mt-1 font-display text-4xl tracking-tight sm:text-5xl">Progress</h1></div>
     </header>
     <div class="-mx-1 flex gap-2 overflow-x-auto px-1 no-scrollbar">
         <a href="{{ route('photos') }}" wire:navigate class="chip h-9 shrink-0 px-3.5"><x-icon name="camera" class="size-4" /> Progress pics</a>
@@ -37,16 +37,16 @@
         <div class="mb-3 flex flex-wrap items-center justify-between gap-3"><p class="eyebrow">Strength · estimated 1RM</p>
             @if ($board->isNotEmpty())<select wire:model.live="exerciseId" class="field h-9 w-auto text-sm">@foreach ($board as $r)<option value="{{ $r['exercise']->id }}">{{ $r['exercise']->name }}</option>@endforeach</select>@endif</div>
         @if ($history->count() > 1)
-            <div class="h-52" wire:ignore wire:key="hist-{{ $exerciseId }}" x-data x-init="new Chart($refs.c, { type: 'line', data: { labels: @js($history->pluck('date')->map(fn ($d) => \Carbon\Carbon::parse($d)->format('j M'))), datasets: [
-                { label: 'e1RM', data: @js($history->pluck('e1rm')), borderColor: '#c8f53c', backgroundColor: 'rgba(200,245,60,.08)', fill: true, tension: .3 },
-                { label: 'Top weight', data: @js($history->pluck('top_weight')), borderColor: '#4cc3ff', borderDash: [4, 4], tension: .3 } ] },
-                options: { plugins: { legend: { display: true, position: 'bottom', labels: { boxWidth: 10 } } }, scales: { y: { ticks: { callback: v => v + ' kg' } } } } })"><canvas x-ref="c"></canvas></div>
+            <div class="h-52" wire:ignore wire:key="hist-{{ $exerciseId }}" x-data x-init="ptChart($refs.c, () => ({ type: 'line', data: { labels: @js($history->pluck('date')->map(fn ($d) => \Carbon\Carbon::parse($d)->format('j M'))), datasets: [
+                { label: 'e1RM', data: @js($history->pluck('e1rm')), borderColor: ptc('brand'), backgroundColor: ptc('brand', .08), fill: true, tension: .3 },
+                { label: 'Top weight', data: @js($history->pluck('top_weight')), borderColor: ptc('sky'), borderDash: [4, 4], tension: .3 } ] },
+                options: { plugins: { legend: { display: true, position: 'bottom', labels: { boxWidth: 10 } } }, scales: { y: { ticks: { callback: v => v + ' kg' } } } } }))"><canvas x-ref="c"></canvas></div>
         @elseif ($board->isNotEmpty())
             <p class="py-4 text-center text-sm text-mute">Two sessions of this lift are needed for a trend.</p>
         @endif
         <div class="mt-4 overflow-x-auto"><table class="w-full text-sm"><thead><tr class="text-left text-[11px] uppercase tracking-wider text-mute"><th class="py-2 font-medium">Lift</th><th class="font-medium">Best set</th><th class="text-right font-medium">e1RM</th><th class="text-right font-medium">4 wk</th><th class="text-right font-medium">Total</th></tr></thead><tbody>
             @forelse ($board as $r)
-                <tr class="border-t border-line"><td class="py-2 pr-2"><a href="{{ route('exercises.show', $r['exercise']->slug) }}" wire:navigate class="hover:text-lime">{{ $r['exercise']->name }}</a></td><td class="whitespace-nowrap text-dim">{{ $r['top_set'] }}</td><td class="text-right num text-base">{{ Format::kg(round($r['best_e1rm'], 1)) }}</td>
+                <tr class="border-t border-line"><td class="py-2 pr-2"><a href="{{ route('exercises.show', $r['exercise']->slug) }}" wire:navigate class="hover:text-brand">{{ $r['exercise']->name }}</a></td><td class="whitespace-nowrap text-dim">{{ $r['top_set'] }}</td><td class="text-right num text-base">{{ Format::kg(round($r['best_e1rm'], 1)) }}</td>
                     <td class="text-right {{ ($r['change_4w'] ?? 0) > 0 ? 'text-mint' : 'text-mute' }}">{{ $r['change_4w'] !== null ? Format::signed($r['change_4w']) : '–' }}</td><td class="text-right {{ ($r['change_total'] ?? 0) > 0 ? 'text-mint' : 'text-mute' }}">{{ $r['change_total'] ? Format::signed($r['change_total']) : '–' }}</td></tr>
             @empty
                 <tr><td colspan="5" class="py-6 text-center text-mute">No lifts logged yet.</td></tr>
@@ -58,7 +58,7 @@
         <section class="card card-pad">
             <p class="eyebrow mb-3">Training volume per week</p>
             @if ($weeklyVolume->isNotEmpty())
-                <div class="h-48" wire:ignore x-data x-init="new Chart($refs.c, { type: 'bar', data: { labels: @js($weeklyVolume->pluck('week')), datasets: [{ data: @js($weeklyVolume->pluck('volume')), backgroundColor: '#c8f53c', borderRadius: 6 }] }, options: { scales: { y: { ticks: { callback: v => (v / 1000) + 't' } }, x: { grid: { display: false } } } } })"><canvas x-ref="c"></canvas></div>
+                <div class="h-48" wire:ignore x-data x-init="ptChart($refs.c, () => ({ type: 'bar', data: { labels: @js($weeklyVolume->pluck('week')), datasets: [{ data: @js($weeklyVolume->pluck('volume')), backgroundColor: ptc('brand'), borderRadius: 6 }] }, options: { scales: { y: { ticks: { callback: v => (v / 1000) + 't' } }, x: { grid: { display: false } } } } }))"><canvas x-ref="c"></canvas></div>
             @else <p class="py-6 text-center text-sm text-mute">No sessions yet.</p> @endif
         </section>
         <section class="card card-pad">
@@ -84,7 +84,7 @@
     @endif
 
     <section class="card card-pad">
-        <div class="mb-3 flex items-center justify-between"><p class="eyebrow">Last 14 days</p><a href="{{ route('log') }}" wire:navigate class="text-xs text-lime">Edit log</a></div>
+        <div class="mb-3 flex items-center justify-between"><p class="eyebrow">Last 14 days</p><a href="{{ route('log') }}" wire:navigate class="text-xs text-brand">Edit log</a></div>
         <div class="overflow-x-auto"><table class="w-full whitespace-nowrap text-sm"><thead><tr class="text-left text-[11px] uppercase tracking-wider text-mute"><th class="py-2 pr-3 font-medium">Day</th><th class="pr-3 font-medium">Weight</th><th class="pr-3 font-medium">Sleep</th><th class="pr-3 font-medium">Water</th><th class="pr-3 font-medium">Protein</th><th class="pr-3 font-medium">Steps</th><th class="font-medium">Knee</th></tr></thead><tbody>
             @forelse ($daily as $d)
                 <tr class="border-t border-line"><td class="py-2 pr-3">{{ $d->date->format('D j M') }}</td><td class="pr-3 num text-base">{{ $d->weight ? Format::kg($d->weight) : '–' }}</td><td class="pr-3 {{ $d->sleep_hours && $d->sleep_hours < 6 ? 'text-rose' : '' }}">{{ $d->sleep_hours ?? '–' }}</td><td class="pr-3">{{ $d->water_liters ?? '–' }}</td><td class="pr-3">{{ $d->protein_g ?? '–' }}</td><td class="pr-3">{{ $d->steps ? number_format($d->steps) : '–' }}</td><td class="{{ ($d->knee_pain ?? 0) > 3 ? 'text-rose' : '' }}">{{ $d->knee_pain ?? '–' }}</td></tr>

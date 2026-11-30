@@ -10,14 +10,14 @@
             <div>
                 <h1 class="text-3xl font-semibold leading-tight">{{ $ex->name }}</h1>
                 <div class="mt-3 flex flex-wrap gap-2">
-                    @foreach ($ex->primary_muscles ?? [] as $m)<span class="chip-lime capitalize">{{ $m }}</span>@endforeach
+                    @foreach ($ex->primary_muscles ?? [] as $m)<span class="chip-brand capitalize">{{ $m }}</span>@endforeach
                     @foreach ($ex->secondary_muscles ?? [] as $m)<span class="chip capitalize">{{ $m }}</span>@endforeach
                     <span class="chip capitalize">{{ $ex->mechanic }}</span>
                     @if ($ex->knee_sensitive)<span class="chip-amber">Knee-sensitive</span>@endif
                 </div>
             </div>
             @if ($ex->knee_notes)<div class="flex gap-3 rounded-xl border border-amber/30 bg-amber/10 p-3 text-sm text-amber"><x-icon name="alert" class="mt-0.5 size-4 shrink-0" />{{ $ex->knee_notes }}</div>@endif
-            @if ($ex->cues)<div><p class="eyebrow mb-2">Key cues</p><div class="flex flex-wrap gap-2">@foreach ($ex->cues as $c)<span class="chip-lime">{{ $c }}</span>@endforeach</div></div>@endif
+            @if ($ex->cues)<div><p class="eyebrow mb-2">Key cues</p><div class="flex flex-wrap gap-2">@foreach ($ex->cues as $c)<span class="chip-brand">{{ $c }}</span>@endforeach</div></div>@endif
             <div><p class="eyebrow mb-2">How to do it</p>
                 <ol class="space-y-2.5 text-sm leading-relaxed text-dim">@foreach ($ex->instructions ?? [] as $s)<li class="flex gap-3"><span class="grid size-6 shrink-0 place-items-center rounded-full bg-raise text-xs font-semibold text-fg">{{ $loop->iteration }}</span>{{ $s }}</li>@endforeach</ol></div>
             @if ($ex->mistakes)<div><p class="eyebrow mb-2">Avoid</p><ul class="space-y-1.5 text-sm text-dim">@foreach ($ex->mistakes as $m)<li class="flex gap-2"><x-icon name="x" class="mt-0.5 size-4 shrink-0 text-rose" />{{ $m }}</li>@endforeach</ul></div>@endif
@@ -31,7 +31,7 @@
         <section class="card card-pad">
             <div class="mb-3 flex items-center justify-between"><p class="eyebrow">Estimated 1RM</p>@if ($testE1rm)<span class="chip">Test: {{ Format::kg($testE1rm) }} kg</span>@endif</div>
             @if ($history->count() > 1)
-                <div class="h-48" wire:ignore x-data x-init="new Chart($refs.c, { type: 'line', data: { labels: @js($history->pluck('date')->map(fn ($d) => \Carbon\Carbon::parse($d)->format('j M'))), datasets: [{ data: @js($history->pluck('e1rm')), borderColor: '#c8f53c', backgroundColor: 'rgba(200,245,60,.1)', fill: true, tension: .3, pointRadius: 3 }] }, options: { scales: { y: { ticks: { callback: v => v + ' kg' } }, x: { grid: { display: false } } } } })"><canvas x-ref="c"></canvas></div>
+                <div class="h-48" wire:ignore x-data x-init="ptChart($refs.c, () => ({ type: 'line', data: { labels: @js($history->pluck('date')->map(fn ($d) => \Carbon\Carbon::parse($d)->format('j M'))), datasets: [{ data: @js($history->pluck('e1rm')), borderColor: ptc('brand'), backgroundColor: ptc('brand', .1), fill: true, tension: .3, pointRadius: 3 }] }, options: { scales: { y: { ticks: { callback: v => v + ' kg' } }, x: { grid: { display: false } } } } }))"><canvas x-ref="c"></canvas></div>
             @endif
         </section>
     @endif

@@ -4,14 +4,14 @@
     <header class="flex items-end justify-between gap-4 pt-2">
         <div>
             <p class="eyebrow">{{ $today->format('l, j F') }}</p>
-            <h1 class="mt-1 font-display text-4xl font-bold tracking-wide sm:text-5xl">
-                @if (! $status['started']) STARTS IN {{ $status['days_to_start'] }} {{ Str::upper(Str::plural('day', $status['days_to_start'])) }}
-                @elseif ($status['finished']) BLOCK COMPLETE
-                @else DAY {{ $status['day'] }} <span class="text-mute">/ {{ $status['total'] }}</span> @endif
+            <h1 class="mt-1 font-display text-4xl tracking-tight sm:text-5xl">
+                @if (! $status['started']) Starts in {{ $status['days_to_start'] }} {{ Str::plural('day', $status['days_to_start']) }}
+                @elseif ($status['finished']) Block complete
+                @else Day {{ $status['day'] }} <span class="text-mute">/ {{ $status['total'] }}</span> @endif
             </h1>
         </div>
         @if ($status['phase'])
-            <span class="{{ $status['phase']->is_deload ? 'chip-sky' : 'chip-lime' }} mb-1.5">{{ $status['phase']->label() }} · RIR {{ $status['phase']->rir }}</span>
+            <span class="{{ $status['phase']->is_deload ? 'chip-sky' : 'chip-brand' }} mb-1.5">{{ $status['phase']->label() }} · RIR {{ $status['phase']->rir }}</span>
         @endif
     </header>
 
@@ -24,9 +24,9 @@
         </div>
         <div class="relative h-3 overflow-hidden rounded-full bg-raise">
             @foreach (\App\Models\Phase::orderBy('start_day')->get() as $p)
-                <div class="absolute inset-y-0 {{ $p->is_deload ? 'bg-sky/25' : 'bg-white/[0.04]' }} border-r border-ink" style="left: {{ ($p->start_day - 1) }}%; width: {{ $p->end_day - $p->start_day + 1 }}%" title="{{ $p->name }}"></div>
+                <div class="absolute inset-y-0 {{ $p->is_deload ? 'bg-sky/25' : 'bg-fg/[0.05]' }} border-r border-ink" style="left: {{ ($p->start_day - 1) }}%; width: {{ $p->end_day - $p->start_day + 1 }}%" title="{{ $p->name }}"></div>
             @endforeach
-            <div class="absolute inset-y-0 left-0 rounded-full bg-lime" style="width: {{ round($status['progress'] * 100, 1) }}%"></div>
+            <div class="absolute inset-y-0 left-0 rounded-full bg-brand" style="width: {{ round($status['progress'] * 100, 1) }}%"></div>
         </div>
         <div class="mt-2 flex justify-between text-[10px] uppercase tracking-wider text-mute">
             <span>Foundation</span><span>Volume</span><span>Intensify</span><span>Peak</span>
@@ -41,7 +41,7 @@
         {{-- Today's workout --}}
         <section class="card overflow-hidden lg:col-span-3">
             <div class="relative p-5">
-                <div class="pointer-events-none absolute -right-10 -top-10 size-48 rounded-full bg-lime/10 blur-3xl"></div>
+                <div class="pointer-events-none absolute -right-10 -top-10 size-48 rounded-full bg-brand/10 blur-3xl"></div>
                 <p class="eyebrow">Today</p>
                 @if ($active)
                     <h2 class="mt-1 text-2xl font-semibold">{{ $active->title }}</h2>
@@ -51,7 +51,7 @@
                     <h2 class="mt-1 text-2xl font-semibold">{{ $doneToday->title }} <span class="text-mint">✓</span></h2>
                     <p class="mt-1 text-sm text-dim">Done in {{ $doneToday->durationMinutes() }} min · {{ $doneToday->summary['sets'] ?? 0 }} sets · {{ number_format($doneToday->summary['volume_kg'] ?? 0) }} kg volume</p>
                     @if (! empty($doneToday->summary['prs']))
-                        <div class="mt-3 flex flex-wrap gap-2">@foreach ($doneToday->summary['prs'] as $pr)<span class="chip-lime"><x-icon name="trophy" class="size-3.5" /> {{ $pr['exercise'] }}</span>@endforeach</div>
+                        <div class="mt-3 flex flex-wrap gap-2">@foreach ($doneToday->summary['prs'] as $pr)<span class="chip-brand"><x-icon name="trophy" class="size-3.5" /> {{ $pr['exercise'] }}</span>@endforeach</div>
                     @endif
                     <a href="{{ route('history.show', $doneToday) }}" wire:navigate class="btn-ghost mt-5">View session</a>
                 @elseif ($workout)
@@ -95,7 +95,7 @@
                     <p class="text-xs text-mute">{{ $latest ? ($latest->date->isToday() ? 'Today' : $latest->date->format('j M')) : 'No weigh-ins yet' }} · target today {{ Format::kg($targetWeight) }} kg</p>
                 </div>
                 @if ($advice['change'] !== null)
-                    <span class="{{ ['ok' => 'chip-lime', 'up' => 'chip-amber', 'down' => 'chip-rose', 'watch' => 'chip-amber'][$advice['status']] ?? 'chip' }}">{{ Format::signed($advice['change'], 2) }} kg/wk</span>
+                    <span class="{{ ['ok' => 'chip-brand', 'up' => 'chip-amber', 'down' => 'chip-rose', 'watch' => 'chip-amber'][$advice['status']] ?? 'chip' }}">{{ Format::signed($advice['change'], 2) }} kg/wk</span>
                 @endif
             </div>
             <form wire:submit="saveWeight" class="mt-4 flex gap-2">
@@ -115,13 +115,13 @@
         <div class="h-56" wire:ignore x-data x-init="
             const d = @js($chart); const start = new Date(d.start + 'T00:00:00');
             const lbl = v => { const x = new Date(start); x.setDate(x.getDate() + v - 1); return x.toLocaleDateString(undefined, { day: 'numeric', month: 'short' }); };
-            new Chart($refs.c, { type: 'line', data: { datasets: [
-                { label: 'Plan', data: d.target, borderColor: 'rgba(200,245,60,.35)', borderDash: [6, 6], pointRadius: 0, borderWidth: 1.5 },
-                { label: '7-day avg', data: d.avg, borderColor: '#c8f53c', pointRadius: 0, borderWidth: 2.5, tension: .3 },
-                { label: 'Weight', data: d.weights, borderColor: 'transparent', backgroundColor: '#4cc3ff', pointRadius: 3, showLine: false },
+            ptChart($refs.c, () => ({ type: 'line', data: { datasets: [
+                { label: 'Plan', data: d.target, borderColor: ptc('brand', .4), borderDash: [6, 6], pointRadius: 0, borderWidth: 1.5 },
+                { label: '7-day avg', data: d.avg, borderColor: ptc('brand'), pointRadius: 0, borderWidth: 2.5, tension: .3 },
+                { label: 'Weight', data: d.weights, borderColor: 'transparent', backgroundColor: ptc('sky'), pointRadius: 3, showLine: false },
             ] }, options: { parsing: true, interaction: { mode: 'nearest', intersect: false },
                 scales: { x: { type: 'linear', ticks: { callback: lbl, maxTicksLimit: 6 }, grid: { display: false } }, y: { suggestedMin: 72, suggestedMax: 78, ticks: { callback: v => v + ' kg' } } },
-                plugins: { tooltip: { callbacks: { title: i => lbl(i[0].parsed.x) + ' (day ' + i[0].parsed.x + ')', label: i => i.dataset.label + ': ' + i.parsed.y + ' kg' } } } } });
+                plugins: { tooltip: { callbacks: { title: i => lbl(i[0].parsed.x) + ' (day ' + i[0].parsed.x + ')', label: i => i.dataset.label + ': ' + i.parsed.y + ' kg' } } } } }));
         "><canvas x-ref="c"></canvas></div>
     </section>
 
@@ -157,7 +157,7 @@
                 <section class="card card-pad">
                     <div class="mb-3 flex items-center justify-between"><p class="eyebrow">Today's nutrition</p><span class="text-xs text-mute">{{ $nutrition->reason }}</span></div>
                     <div class="grid grid-cols-4 gap-2 text-center">
-                        @foreach ([['kcal', number_format($nutrition->calories), 'text-lime'], ['protein', $nutrition->protein_min.'–'.$nutrition->protein_max.'g', 'text-sky'], ['carbs', $nutrition->carbs.'g', 'text-amber'], ['fat', $nutrition->fat_min.'–'.$nutrition->fat_max.'g', 'text-violet']] as [$l, $v, $c])
+                        @foreach ([['kcal', number_format($nutrition->calories), 'text-brand'], ['protein', $nutrition->protein_min.'–'.$nutrition->protein_max.'g', 'text-sky'], ['carbs', $nutrition->carbs.'g', 'text-amber'], ['fat', $nutrition->fat_min.'–'.$nutrition->fat_max.'g', 'text-violet']] as [$l, $v, $c])
                             <div class="rounded-xl bg-base p-2.5"><p class="num text-xl {{ $c }}">{{ $v }}</p><p class="text-[11px] uppercase tracking-wider text-mute">{{ $l }}</p></div>
                         @endforeach
                     </div>
@@ -219,7 +219,7 @@
                         <span class="shrink-0 text-xs text-mute">{{ $note->date->format('j M') }}</span>
                     </div>
                     <div class="prose-coach mt-2 text-sm leading-relaxed text-dim" :class="open ? '' : 'line-clamp-4'">{!! nl2br(e($note->body)) !!}</div>
-                    <button class="mt-1 text-xs text-lime" x-on:click="open = !open" x-text="open ? 'Less' : 'More'"></button>
+                    <button class="mt-1 text-xs text-brand" x-on:click="open = !open" x-text="open ? 'Less' : 'More'"></button>
                 </article>
             @empty
                 <p class="text-sm text-mute">No notes yet. Ask Claude for a weekly review – it will appear here.</p>
@@ -231,7 +231,7 @@
     <div class="grid grid-cols-2 gap-3 sm:grid-cols-4">
         @foreach ([['photos', 'Progress pics', 'camera', $lastPhoto ? 'Last '.$lastPhoto->date->format('j M') : 'None yet'], ['scans', 'Body scans', 'scan', $scanCount.' '.Str::plural('scan', $scanCount)], ['strength-test', 'Strength test', 'trophy', $testDone ? 'Completed' : 'Not done'], ['exercises', 'Exercise library', 'book', 'Form & demos']] as [$r, $l, $i, $sub])
             <a href="{{ route($r) }}" wire:navigate class="card card-pad flex flex-col gap-3 transition hover:border-line-2">
-                <x-icon :name="$i" class="size-6 text-lime" />
+                <x-icon :name="$i" class="size-6 text-brand" />
                 <div><p class="text-sm font-semibold">{{ $l }}</p><p class="text-xs text-mute">{{ $sub }}</p></div>
             </a>
         @endforeach

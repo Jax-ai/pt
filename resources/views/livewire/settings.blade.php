@@ -1,9 +1,14 @@
 <div class="space-y-5">
-    <header class="pt-2"><p class="eyebrow">Connections & account</p><h1 class="mt-1 font-display text-4xl font-bold tracking-wide">SETTINGS</h1></header>
+    <header class="pt-2"><p class="eyebrow">Connections & account</p><h1 class="mt-1 font-display text-4xl tracking-tight sm:text-5xl">Settings</h1></header>
+
+    <section class="card card-pad space-y-3">
+        <div><p class="font-semibold">Appearance</p><p class="text-sm text-dim">Auto follows your phone's light/dark setting.</p></div>
+        <x-theme-switch />
+    </section>
 
     <section class="card card-pad space-y-4" x-data="{ show: false, copied: null, copy(t, k) { navigator.clipboard.writeText(t); this.copied = k; setTimeout(() => this.copied = null, 1500) } }">
         <div class="flex items-center gap-2"><x-icon name="sparkles" class="size-5 text-violet" /><p class="font-semibold">Claude (MCP server)</p>
-            <span class="{{ $token ? 'chip-lime' : 'chip-rose' }} ml-auto">{{ $token ? 'Enabled' : 'No MCP_TOKEN set' }}</span></div>
+            <span class="{{ $token ? 'chip-brand' : 'chip-rose' }} ml-auto">{{ $token ? 'Enabled' : 'No MCP_TOKEN set' }}</span></div>
         <p class="text-sm text-dim">Claude reads your logs, photos and scans, and writes workouts, weights, nutrition targets and coach notes straight into this app.</p>
         @if ($token)
             <div>
@@ -34,7 +39,7 @@
     </section>
 
     <section class="card card-pad space-y-2">
-        <div class="flex items-center justify-between"><p class="font-semibold">In-app AI analysis</p><span class="{{ $aiEnabled ? 'chip-lime' : 'chip' }}">{{ $aiEnabled ? 'On · '.$model : 'Off' }}</span></div>
+        <div class="flex items-center justify-between"><p class="font-semibold">In-app AI analysis</p><span class="{{ $aiEnabled ? 'chip-brand' : 'chip' }}">{{ $aiEnabled ? 'On · '.$model : 'Off' }}</span></div>
         <p class="text-sm text-dim">{{ $aiEnabled ? 'Photo analysis and scan screenshot reading run inside the app with the Claude API.' : 'Add ANTHROPIC_API_KEY to the server .env to analyse photos and read scan screenshots with one tap. Without it, ask Claude to do it over MCP.' }}</p>
     </section>
 

@@ -1,7 +1,7 @@
 @php use App\Support\Format; @endphp
 <div class="space-y-5">
     <header class="flex items-end justify-between gap-3 pt-2">
-        <div><p class="eyebrow">Weight · sleep · water · food</p><h1 class="mt-1 font-display text-4xl font-bold tracking-wide">DAILY LOG</h1></div>
+        <div><p class="eyebrow">Weight · sleep · water · food</p><h1 class="mt-1 font-display text-4xl tracking-tight sm:text-5xl">Daily log</h1></div>
         <input type="date" wire:model.live="date" class="field h-10 w-auto text-sm">
     </header>
     <form wire:submit="save" class="card card-pad space-y-4">
@@ -11,10 +11,10 @@
             @endforeach
         </div>
         @foreach (['energy' => 'Energy', 'soreness' => 'Soreness'] as $k => $l)
-            <div><p class="label">{{ $l }}</p><div class="grid grid-cols-5 gap-2">@for ($v = 1; $v <= 5; $v++)<button type="button" wire:click="$set('f.{{ $k }}', {{ $v }})" class="h-10 rounded-xl border num text-lg {{ (int) ($f[$k] ?? 0) === $v ? 'border-lime bg-lime/10 text-lime' : 'border-line bg-base text-dim' }}">{{ $v }}</button>@endfor</div></div>
+            <div><p class="label">{{ $l }}</p><div class="grid grid-cols-5 gap-2">@for ($v = 1; $v <= 5; $v++)<button type="button" wire:click="$set('f.{{ $k }}', {{ $v }})" class="h-10 rounded-xl border num text-lg {{ (int) ($f[$k] ?? 0) === $v ? 'border-brand bg-brand/10 text-brand' : 'border-line bg-base text-dim' }}">{{ $v }}</button>@endfor</div></div>
         @endforeach
-        <div x-data="{ k: @entangle('f.knee_pain') }"><div class="flex justify-between"><span class="label">Knee pain</span><span class="num text-base" :class="k > 3 && 'text-rose'" x-text="(k ?? 0) + '/10'"></span></div><input type="range" min="0" max="10" x-model.number="k" class="w-full accent-[#c8f53c]"></div>
-        <label class="flex items-center gap-3 text-sm"><input type="checkbox" wire:model="f.creatine" class="size-5 accent-[#c8f53c]"> Took 5 g creatine</label>
+        <div x-data="{ k: @entangle('f.knee_pain') }"><div class="flex justify-between"><span class="label">Knee pain</span><span class="num text-base" :class="k > 3 && 'text-rose'" x-text="(k ?? 0) + '/10'"></span></div><input type="range" min="0" max="10" x-model.number="k" class="w-full accent-brand"></div>
+        <label class="flex items-center gap-3 text-sm"><input type="checkbox" wire:model="f.creatine" class="size-5 accent-brand"> Took 5 g creatine</label>
         <textarea wire:model="f.notes" rows="2" placeholder="Notes" class="field text-sm"></textarea>
         <button class="btn-primary btn-lg w-full">Save day</button>
     </form>

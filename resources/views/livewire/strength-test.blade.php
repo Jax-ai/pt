@@ -2,7 +2,7 @@
 <div class="space-y-5" x-init="window.ptClock.offset = Date.parse('{{ $serverNow }}') - Date.now()" x-on:pt-resume.window="$wire.$refresh()">
     <header class="pt-2">
         <p class="eyebrow">Rep-max sets, not 1-rep maxes</p>
-        <h1 class="mt-1 font-display text-4xl font-bold tracking-wide">STRENGTH TEST</h1>
+        <h1 class="mt-1 font-display text-4xl tracking-tight sm:text-5xl">Strength test</h1>
     </header>
 
     @if (! $active)
@@ -47,10 +47,10 @@
         <section class="card card-pad space-y-4">
             <p class="eyebrow">{{ $view ? 'Retest' : 'Before you start' }}</p>
             <ul class="space-y-2 text-sm text-dim">
-                <li class="flex gap-2"><x-icon name="check" class="mt-0.5 size-4 shrink-0 text-lime" />Carb + protein meal 2–3 hours before (e.g. Meal 1).</li>
-                <li class="flex gap-2"><x-icon name="check" class="mt-0.5 size-4 shrink-0 text-lime" />Safety pins on the bench, or ask for a spotter.</li>
-                <li class="flex gap-2"><x-icon name="check" class="mt-0.5 size-4 shrink-0 text-lime" />Note each machine's brand – stacks differ between machines.</li>
-                <li class="flex gap-2"><x-icon name="check" class="mt-0.5 size-4 shrink-0 text-lime" />Allow 90–100 minutes. 13 lifts, alternating lower and upper body.</li>
+                <li class="flex gap-2"><x-icon name="check" class="mt-0.5 size-4 shrink-0 text-brand" />Carb + protein meal 2–3 hours before (e.g. Meal 1).</li>
+                <li class="flex gap-2"><x-icon name="check" class="mt-0.5 size-4 shrink-0 text-brand" />Safety pins on the bench, or ask for a spotter.</li>
+                <li class="flex gap-2"><x-icon name="check" class="mt-0.5 size-4 shrink-0 text-brand" />Note each machine's brand – stacks differ between machines.</li>
+                <li class="flex gap-2"><x-icon name="check" class="mt-0.5 size-4 shrink-0 text-brand" />Allow 90–100 minutes. 13 lifts, alternating lower and upper body.</li>
             </ul>
             <div class="grid gap-3 sm:grid-cols-2">
                 <div><label class="label">Where</label>
@@ -75,12 +75,12 @@
         {{-- Active test --}}
         <div class="-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-1 no-scrollbar">
             @foreach ($active->entries as $e)
-                <button type="button" wire:click="go({{ $e->id }})" class="shrink-0 rounded-lg border px-2.5 py-1.5 text-xs {{ $current?->id === $e->id ? 'border-lime text-lime' : ($e->status === 'done' ? 'border-lime/30 bg-lime/10 text-fg' : ($e->status === 'skipped' ? 'border-line text-mute line-through' : 'border-line text-dim')) }}">{{ $e->position }}. {{ Str::limit($e->exercise->name, 18) }}</button>
+                <button type="button" wire:click="go({{ $e->id }})" class="shrink-0 rounded-lg border px-2.5 py-1.5 text-xs {{ $current?->id === $e->id ? 'border-brand text-brand' : ($e->status === 'done' ? 'border-brand/30 bg-brand/10 text-fg' : ($e->status === 'skipped' ? 'border-line text-mute line-through' : 'border-line text-dim')) }}">{{ $e->position }}. {{ Str::limit($e->exercise->name, 18) }}</button>
             @endforeach
         </div>
 
         @if ($lastResult)
-            <div class="rounded-2xl border p-4 {{ $lastResult['advice'] ? 'border-amber/40 bg-amber/10' : 'border-lime/30 bg-lime/10' }}">
+            <div class="rounded-2xl border p-4 {{ $lastResult['advice'] ? 'border-amber/40 bg-amber/10' : 'border-brand/30 bg-brand/10' }}">
                 <p class="text-sm font-semibold">{{ $lastResult['entry'] }}: {{ $lastResult['e1rm'] ? 'e1RM '.Format::kg($lastResult['e1rm']).' kg' : 'logged' }}</p>
                 @if ($lastResult['advice'])<p class="mt-1 text-sm text-amber">{{ $lastResult['advice'] }}</p>@endif
             </div>
@@ -97,7 +97,7 @@
                     <div class="min-w-0">
                         <p class="eyebrow">Lift {{ $current->position }} of {{ $active->entries->count() }}{{ $current->attempts->count() ? ' · retest' : '' }}</p>
                         <h2 class="mt-1 text-xl font-semibold leading-tight">{{ $ex->name }}</h2>
-                        <p class="mt-1 num text-2xl text-lime">{{ $current->is_amrap ? 'Max reps' : $current->target_reps.' reps' }}</p>
+                        <p class="mt-1 num text-2xl text-brand">{{ $current->is_amrap ? 'Max reps' : $current->target_reps.' reps' }}</p>
                         @if ($current->note)<p class="text-xs text-dim">{{ $current->note }}</p>@endif
                     </div>
                 </div>
@@ -122,19 +122,19 @@
                     <div>
                         <p class="label">Reps left (RIR)</p>
                         <div class="grid grid-cols-2 gap-2">
-                            <button type="button" x-on:click="rir = 0" class="h-11 rounded-xl border text-sm" :class="rir === 0 ? 'border-lime bg-lime/10 text-lime' : 'border-line bg-base text-dim'">0 – nothing left</button>
-                            <button type="button" x-on:click="rir = 1" class="h-11 rounded-xl border text-sm" :class="rir === 1 ? 'border-lime bg-lime/10 text-lime' : 'border-line bg-base text-dim'">1 – one more</button>
+                            <button type="button" x-on:click="rir = 0" class="h-11 rounded-xl border text-sm" :class="rir === 0 ? 'border-brand bg-brand/10 text-brand' : 'border-line bg-base text-dim'">0 – nothing left</button>
+                            <button type="button" x-on:click="rir = 1" class="h-11 rounded-xl border text-sm" :class="rir === 1 ? 'border-brand bg-brand/10 text-brand' : 'border-line bg-base text-dim'">1 – one more</button>
                         </div>
                     </div>
                     @if ($ex->isLower())
                         <div><div class="flex justify-between"><span class="label">Knee pain</span><span class="num text-base" :class="k > 3 ? 'text-rose' : ''" x-text="k + '/10'"></span></div>
-                            <input type="range" min="0" max="10" x-model.number="k" class="w-full accent-[#c8f53c]"></div>
+                            <input type="range" min="0" max="10" x-model.number="k" class="w-full accent-brand"></div>
                     @endif
                     <div class="grid gap-3 sm:grid-cols-2">
                         <input x-model="m" placeholder="Machine brand / setting" class="field text-sm">
                         <input x-model="n" placeholder="Notes (depth, grip…)" class="field text-sm">
                     </div>
-                    <div class="flex items-center justify-between rounded-xl bg-base px-4 py-3" x-show="e1"><span class="text-sm text-dim">Estimated 1RM</span><span class="num text-2xl text-lime" x-text="e1 + ' kg'"></span></div>
+                    <div class="flex items-center justify-between rounded-xl bg-base px-4 py-3" x-show="e1"><span class="text-sm text-dim">Estimated 1RM</span><span class="num text-2xl text-brand" x-text="e1 + ' kg'"></span></div>
                     <div class="flex gap-2">
                         <button type="button" class="btn-primary btn-lg flex-1" x-on:click="$wire.log({{ $current->id }}, w, r, rir, {{ $ex->isLower() ? 'k' : 'null' }}, m, n)"><x-icon name="check" class="size-5" /> Log test set</button>
                         <button type="button" class="btn-ghost btn-lg" wire:click="skipEntry({{ $current->id }})" wire:confirm="Skip this lift?">Skip</button>
@@ -143,7 +143,7 @@
             </section>
         @else
             <section class="card card-pad text-center">
-                <x-icon name="trophy" class="mx-auto size-10 text-lime" />
+                <x-icon name="trophy" class="mx-auto size-10 text-brand" />
                 <h2 class="mt-2 text-xl font-semibold">All lifts tested</h2>
                 <p class="mt-1 text-sm text-dim">Saving applies the new working weights to every upcoming workout.</p>
             </section>

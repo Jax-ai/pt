@@ -1,8 +1,8 @@
 <div class="flex min-h-[85vh] items-center justify-center">
     <div class="w-full max-w-sm">
         <div class="mb-8 flex flex-col items-center text-center">
-            <span class="mb-4 grid size-14 place-items-center rounded-2xl bg-lime text-lime-ink"><x-icon name="bolt" class="size-7" /></span>
-            <h1 class="font-display text-3xl font-bold tracking-wide">PT COACH</h1>
+            <span class="mb-4 grid size-14 place-items-center rounded-2xl bg-brand text-brand-ink"><x-icon name="bolt" class="size-7" /></span>
+            <h1 class="font-display text-3xl tracking-tight">PT Coach</h1>
             <p class="mt-1 text-sm text-dim">100-day lean bulk · your personal trainer</p>
         </div>
         <form wire:submit="login" class="card card-pad space-y-4">

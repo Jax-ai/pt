@@ -9,8 +9,8 @@ export default defineConfig({
             input: ['resources/css/app.css', 'resources/js/app.js'],
             refresh: true,
             fonts: [
-                bunny('Inter', { weights: [400, 500, 600, 700] }),
-                bunny('Barlow Condensed', { weights: [500, 600, 700] }),
+                bunny('Montserrat', { weights: [400, 500, 600, 700] }),
+                bunny('DM Serif Display', { weights: [400] }),
             ],
         }),
         tailwindcss(),

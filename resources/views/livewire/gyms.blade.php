@@ -1,6 +1,6 @@
 <div class="space-y-5">
     <header class="flex items-end justify-between pt-2">
-        <div><p class="eyebrow">Equipment by location</p><h1 class="mt-1 font-display text-4xl font-bold tracking-wide">GYMS</h1></div>
+        <div><p class="eyebrow">Equipment by location</p><h1 class="mt-1 font-display text-4xl tracking-tight sm:text-5xl">Gyms</h1></div>
         @if ($editId === null)<button wire:click="edit" class="btn-primary"><x-icon name="plus" class="size-4" /> Add</button>@endif
     </header>
     <div class="flex gap-3 rounded-2xl border border-violet/25 bg-violet/5 p-4 text-sm text-dim"><x-icon name="sparkles" class="mt-0.5 size-5 shrink-0 text-violet" />
@@ -18,7 +18,7 @@
                     <div class="flex flex-wrap gap-2">
                         @foreach ($items as $k => $label)
                             <label class="cursor-pointer"><input type="checkbox" wire:model="form.equipment" value="{{ $k }}" class="peer sr-only">
-                                <span class="inline-flex h-9 items-center rounded-xl border border-line bg-base px-3 text-xs text-dim peer-checked:border-lime peer-checked:bg-lime/10 peer-checked:text-lime">{{ $label }}</span></label>
+                                <span class="inline-flex h-9 items-center rounded-xl border border-line bg-base px-3 text-xs text-dim peer-checked:border-brand peer-checked:bg-brand/10 peer-checked:text-brand">{{ $label }}</span></label>
                         @endforeach
                     </div></div>
             @endforeach

@@ -22,7 +22,7 @@
                     @endif
                     @if ($exercise->cues)
                         <div><p class="eyebrow mb-2">Key cues</p>
-                            <div class="flex flex-wrap gap-2">@foreach ($exercise->cues as $c)<span class="chip-lime">{{ $c }}</span>@endforeach</div></div>
+                            <div class="flex flex-wrap gap-2">@foreach ($exercise->cues as $c)<span class="chip-brand">{{ $c }}</span>@endforeach</div></div>
                     @endif
                     <div><p class="eyebrow mb-2">How to do it</p>
                         <ol class="space-y-2.5 text-sm leading-relaxed text-dim">

@@ -1,12 +1,52 @@
 import Chart from 'chart.js/auto';
 
 window.Chart = Chart;
-Chart.defaults.color = '#a3abb8';
-Chart.defaults.borderColor = 'rgba(255,255,255,0.06)';
-Chart.defaults.font.family = 'Inter, ui-sans-serif, system-ui';
+Chart.defaults.font.family = 'Montserrat, ui-sans-serif, system-ui';
 Chart.defaults.plugins.legend.display = false;
 Chart.defaults.maintainAspectRatio = false;
 Chart.defaults.animation.duration = 400;
+
+/* ── Theme: system / light / dark ─────────────────────────────────────────── */
+const media = window.matchMedia('(prefers-color-scheme: dark)');
+const cssVar = (name) => getComputedStyle(document.documentElement).getPropertyValue('--c-' + name).trim();
+
+/** A theme colour (optionally with alpha) for charts and other JS-drawn UI. */
+window.ptc = (name, alpha = 1) => {
+    const hex = cssVar(name) || '#888888';
+    if (alpha >= 1) return hex;
+    const n = parseInt(hex.slice(1), 16);
+    return `rgba(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}, ${alpha})`;
+};
+
+const syncChartDefaults = () => {
+    Chart.defaults.color = ptc('mute');
+    Chart.defaults.borderColor = ptc('line');
+};
+
+window.ptTheme = {
+    get mode() { try { return localStorage.getItem('pt.theme') || 'system'; } catch { return 'system'; } },
+    resolved(mode = this.mode) { return mode === 'system' ? (media.matches ? 'dark' : 'light') : mode; },
+    apply() {
+        const t = this.resolved();
+        document.documentElement.dataset.theme = t;
+        document.querySelector('meta[name=theme-color]')?.setAttribute('content', t === 'dark' ? '#0a0a0a' : '#f4f4f4');
+        syncChartDefaults();
+        window.dispatchEvent(new CustomEvent('pt-theme', { detail: { mode: this.mode, theme: t } }));
+    },
+    set(mode) { try { localStorage.setItem('pt.theme', mode); } catch {} this.apply(); },
+    toggle() { this.set(this.resolved() === 'dark' ? 'light' : 'dark'); },
+};
+media.addEventListener('change', () => { if (window.ptTheme.mode === 'system') window.ptTheme.apply(); });
+document.addEventListener('livewire:navigated', () => window.ptTheme.apply());
+syncChartDefaults();
+
+/** Charts redraw in the new colours when the theme changes. */
+window.ptChart = (canvas, build) => {
+    let chart = new Chart(canvas, build());
+    const redraw = () => { if (!canvas.isConnected) return window.removeEventListener('pt-theme', redraw); chart.destroy(); chart = new Chart(canvas, build()); };
+    window.addEventListener('pt-theme', redraw);
+    return chart;
+};
 
 /* ── Feedback: vibration + a short beep (rest timer done) ─────────────────── */
 let audioCtx;

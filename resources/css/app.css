@@ -4,66 +4,117 @@
 @source '../../storage/framework/views/*.php';
 @source '../views';
 
-@theme {
-    --font-sans: var(--font-inter, 'Inter'), ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
-    --font-display: var(--font-barlow-condensed, 'Barlow Condensed'), 'Arial Narrow', ui-sans-serif, sans-serif;
+/*
+ * Theme: jacquespienaar.com – editorial black/white with a signature red, DM Serif Display + Montserrat.
+ * Every colour is a CSS variable with a light and a dark value; [data-theme] on <html> picks the set.
+ */
+:root, [data-theme="light"] {
+    color-scheme: light;
+    --c-ink: #f4f4f4;
+    --c-base: #f1f1f1;
+    --c-card: #ffffff;
+    --c-raise: #e9e9e9;
+    --c-line: #e2e2e2;
+    --c-line-2: #cfcfcf;
+    --c-fg: #0a0a0a;
+    --c-dim: #595959;
+    --c-mute: #8a8a8a;
+    --c-brand: #cf1f1f;
+    --c-brand-hover: #a81818;
+    --c-brand-ink: #ffffff;
+    --c-sky: #0b72b9;
+    --c-violet: #6d3fd1;
+    --c-amber: #b45f06;
+    --c-rose: #c81e3a;
+    --c-mint: #13855a;
+}
+[data-theme="dark"] {
+    color-scheme: dark;
+    --c-ink: #0a0a0a;
+    --c-base: #0f0f0f;
+    --c-card: #151515;
+    --c-raise: #1f1f1f;
+    --c-line: #262626;
+    --c-line-2: #363636;
+    --c-fg: #f5f5f5;
+    --c-dim: #a6a6a6;
+    --c-mute: #737373;
+    --c-brand: #e0312b;
+    --c-brand-hover: #f0483f;
+    --c-brand-ink: #ffffff;
+    --c-sky: #5cc2ff;
+    --c-violet: #a98bfa;
+    --c-amber: #f5b744;
+    --c-rose: #ff5d6c;
+    --c-mint: #42d99b;
+}
 
-    --color-ink: #0a0c0f;
-    --color-base: #0f1216;
-    --color-card: #161a20;
-    --color-raise: #1d222a;
-    --color-line: #272d36;
-    --color-line-2: #333b46;
-    --color-fg: #eef0f3;
-    --color-dim: #a3abb8;
-    --color-mute: #6f7887;
-
-    --color-lime: #c8f53c;
-    --color-lime-ink: #10140a;
-    --color-sky: #4cc3ff;
-    --color-violet: #a78bfa;
-    --color-amber: #f6b93b;
-    --color-rose: #ff5d6c;
-    --color-mint: #3ee0a1;
+@theme inline {
+    --font-sans: var(--font-montserrat, 'Montserrat'), 'Helvetica Neue', Arial, system-ui, sans-serif;
+    --font-display: var(--font-dm-serif-display, 'DM Serif Display'), Georgia, 'Times New Roman', serif;
+    --color-ink: var(--c-ink);
+    --color-base: var(--c-base);
+    --color-card: var(--c-card);
+    --color-raise: var(--c-raise);
+    --color-line: var(--c-line);
+    --color-line-2: var(--c-line-2);
+    --color-fg: var(--c-fg);
+    --color-dim: var(--c-dim);
+    --color-mute: var(--c-mute);
+    --color-brand: var(--c-brand);
+    --color-brand-hover: var(--c-brand-hover);
+    --color-brand-ink: var(--c-brand-ink);
+    --color-sky: var(--c-sky);
+    --color-violet: var(--c-violet);
+    --color-amber: var(--c-amber);
+    --color-rose: var(--c-rose);
+    --color-mint: var(--c-mint);
+    /* Tighter corners, like the site. */
+    --radius-lg: 6px;
+    --radius-xl: 8px;
+    --radius-2xl: 10px;
+    --radius-3xl: 14px;
 }
 
 @layer base {
-    html { -webkit-tap-highlight-color: transparent; color-scheme: dark; }
-    body { @apply bg-ink text-fg font-sans antialiased; font-feature-settings: 'cv11', 'ss01'; overscroll-behavior-y: none; }
+    html { -webkit-tap-highlight-color: transparent; }
+    body { @apply bg-ink text-fg font-sans antialiased; overscroll-behavior-y: none; transition: background-color .25s ease, color .25s ease; }
+    h1, h2, h3 { text-wrap: balance; }
     input, select, textarea { font-size: 16px; } /* no iOS zoom on focus */
     [x-cloak] { display: none !important; }
-    ::selection { background: color-mix(in oklab, var(--color-lime) 40%, transparent); }
+    ::selection { background: color-mix(in oklab, var(--c-brand) 30%, transparent); }
+    :focus-visible { outline: 2px solid var(--c-brand); outline-offset: 2px; }
 }
 
-@utility card { @apply rounded-2xl border border-line bg-card; }
+@utility card { @apply rounded-2xl border border-line bg-card; box-shadow: 0 1px 2px rgb(0 0 0 / 0.03); }
 @utility card-pad { @apply p-4 sm:p-5; }
-@utility eyebrow { @apply text-[11px] font-semibold uppercase tracking-[0.14em] text-mute; }
-@utility num { @apply font-display font-semibold tabular-nums tracking-tight; }
-@utility btn { @apply inline-flex items-center justify-center gap-2 rounded-xl px-4 h-11 text-sm font-semibold transition select-none active:scale-[.98] disabled:opacity-40 disabled:pointer-events-none; }
-@utility btn-lg { @apply h-14 rounded-2xl text-base px-6; }
-@utility btn-primary { @apply btn bg-lime text-lime-ink hover:brightness-105; }
-@utility btn-ghost { @apply btn bg-raise text-fg border border-line hover:border-line-2; }
+@utility eyebrow { @apply text-[11px] font-medium uppercase tracking-[0.24em] text-mute; }
+@utility num { @apply font-display font-normal tabular-nums tracking-tight; }
+@utility btn { @apply inline-flex items-center justify-center gap-2 rounded-[4px] px-4 h-11 text-sm font-semibold tracking-[0.02em] transition select-none active:scale-[.98] disabled:opacity-40 disabled:pointer-events-none; }
+@utility btn-lg { @apply h-14 rounded-[4px] text-base px-6; }
+@utility btn-primary { @apply btn bg-brand text-brand-ink hover:bg-brand-hover; }
+@utility btn-ghost { @apply btn bg-card text-fg border border-line-2 hover:border-fg; }
 @utility btn-quiet { @apply btn text-dim hover:text-fg hover:bg-raise; }
 @utility btn-danger { @apply btn bg-rose/15 text-rose border border-rose/30; }
 @utility chip { @apply inline-flex items-center gap-1 rounded-full border border-line bg-raise px-2.5 py-1 text-xs font-medium text-dim; }
-@utility chip-lime { @apply chip border-lime/30 bg-lime/10 text-lime; }
+@utility chip-brand { @apply chip border-brand/30 bg-brand/10 text-brand; }
 @utility chip-sky { @apply chip border-sky/30 bg-sky/10 text-sky; }
 @utility chip-amber { @apply chip border-amber/30 bg-amber/10 text-amber; }
 @utility chip-rose { @apply chip border-rose/30 bg-rose/10 text-rose; }
 @utility chip-violet { @apply chip border-violet/30 bg-violet/10 text-violet; }
 @utility field {
-    @apply w-full rounded-xl border border-line bg-base px-3.5 h-12 text-fg placeholder:text-mute focus:border-lime/60 focus:outline-none focus:ring-2 focus:ring-lime/20;
+    @apply w-full rounded-xl border border-line bg-base px-3.5 h-12 text-fg placeholder:text-mute focus:border-brand/60 focus:outline-none focus:ring-2 focus:ring-brand/15;
     &:is(textarea) { @apply h-auto py-3; }
 }
 @utility label { @apply mb-1.5 block text-xs font-medium text-dim; }
 @utility stepper {
     @apply flex items-stretch rounded-xl border border-line bg-base overflow-hidden;
     & button { @apply w-11 shrink-0 text-xl text-dim active:bg-raise; }
-    & input { @apply w-full min-w-0 bg-transparent text-center font-display font-semibold tabular-nums text-2xl focus:outline-none; }
+    & input { @apply w-full min-w-0 bg-transparent text-center font-display font-normal tabular-nums text-2xl focus:outline-none; }
 }
 @utility bar {
     @apply h-2 rounded-full bg-raise overflow-hidden;
-    & > span { @apply block h-full rounded-full bg-lime; }
+    & > span { @apply block h-full rounded-full bg-brand; }
 }
 @utility divider { @apply border-t border-line; }
 @utility safe-bottom { padding-bottom: max(env(safe-area-inset-bottom), 0px); }
@@ -74,7 +125,7 @@ input[type=number]::-webkit-outer-spin-button, input[type=number]::-webkit-inner
 input[type=number] { -moz-appearance: textfield; }
 
 /* Two-frame exercise demonstration: start ↔ end position. */
-.demo { position: relative; overflow: hidden; background: #1d222a; }
+.demo { position: relative; overflow: hidden; background: var(--c-raise); }
 .demo img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .demo img + img { animation: demo-flip 2.4s steps(1, end) infinite; }
 @keyframes demo-flip { 0% { opacity: 0; } 50% { opacity: 1; } }

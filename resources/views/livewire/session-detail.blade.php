@@ -2,9 +2,9 @@
 <div class="space-y-5">
     <a href="{{ route('history') }}" wire:navigate class="btn-quiet -ml-3 mt-2"><x-icon name="chevron-left" class="size-4" /> History</a>
     @if ($finished)
-        <div class="relative overflow-hidden rounded-3xl border border-lime/30 bg-lime/10 p-6 text-center">
-            <x-icon name="trophy" class="mx-auto size-12 text-lime" />
-            <h1 class="mt-3 font-display text-4xl font-bold tracking-wide">WORKOUT DONE</h1>
+        <div class="relative overflow-hidden rounded-3xl border border-brand/30 bg-brand/10 p-6 text-center">
+            <x-icon name="trophy" class="mx-auto size-12 text-brand" />
+            <h1 class="mt-3 font-display text-4xl tracking-tight sm:text-5xl">Workout done</h1>
             <p class="mt-1 text-sm text-dim">Logged and synced for Claude. Eat, hydrate, sleep.</p>
         </div>
     @else
@@ -17,7 +17,7 @@
     </div>
     @if (! empty($sum['prs']))
         <section class="card card-pad"><p class="eyebrow mb-3">Personal records (e1RM)</p>
-            @foreach ($sum['prs'] as $pr)<div class="flex items-center justify-between border-b border-line py-2 last:border-0"><span class="flex items-center gap-2 text-sm"><x-icon name="trophy" class="size-4 text-lime" />{{ $pr['exercise'] }}</span><span class="num text-lg">{{ Format::kg($pr['previous']) }} → <span class="text-lime">{{ Format::kg($pr['e1rm']) }}</span></span></div>@endforeach
+            @foreach ($sum['prs'] as $pr)<div class="flex items-center justify-between border-b border-line py-2 last:border-0"><span class="flex items-center gap-2 text-sm"><x-icon name="trophy" class="size-4 text-brand" />{{ $pr['exercise'] }}</span><span class="num text-lg">{{ Format::kg($pr['previous']) }} → <span class="text-brand">{{ Format::kg($pr['e1rm']) }}</span></span></div>@endforeach
         </section>
     @endif
     <section class="space-y-3">

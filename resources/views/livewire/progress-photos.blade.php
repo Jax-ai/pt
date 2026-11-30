@@ -1,7 +1,7 @@
 @php use App\Support\Format; @endphp
 <div class="space-y-5">
     <header class="flex items-end justify-between pt-2">
-        <div><p class="eyebrow">Same light · same time · same poses</p><h1 class="mt-1 font-display text-4xl font-bold tracking-wide">PROGRESS PICS</h1></div>
+        <div><p class="eyebrow">Same light · same time · same poses</p><h1 class="mt-1 font-display text-4xl tracking-tight sm:text-5xl">Progress pics</h1></div>
         <a href="{{ route('scans') }}" wire:navigate class="btn-quiet text-xs">Scans <x-icon name="chevron-right" class="size-4" /></a>
     </header>
 
@@ -16,8 +16,8 @@
             <div class="grid grid-cols-3 gap-2">
                 @foreach (array_slice($poses, 0, 6, true) as $k => $label)
                     @php $has = $dayPhotos->contains('pose', $k); @endphp
-                    <button type="button" wire:click="$set('pose', '{{ $k }}')" class="relative h-11 rounded-xl border text-xs font-medium {{ $pose === $k ? 'border-lime bg-lime/10 text-lime' : 'border-line bg-base text-dim' }}">
-                        {{ $label }} @if ($has)<span class="absolute right-1.5 top-1.5 size-1.5 rounded-full bg-lime"></span>@endif
+                    <button type="button" wire:click="$set('pose', '{{ $k }}')" class="relative h-11 rounded-xl border text-xs font-medium {{ $pose === $k ? 'border-brand bg-brand/10 text-brand' : 'border-line bg-base text-dim' }}">
+                        {{ $label }} @if ($has)<span class="absolute right-1.5 top-1.5 size-1.5 rounded-full bg-brand"></span>@endif
                     </button>
                 @endforeach
             </div>
@@ -65,10 +65,10 @@
                 <div class="relative mx-auto mt-4 aspect-[3/4] max-w-md select-none overflow-hidden rounded-2xl bg-raise" x-data="{ pos: 50 }" wire:key="cmp-{{ $a->id }}-{{ $b->id }}">
                     <img src="{{ $b->url() }}" class="absolute inset-0 size-full object-cover" alt="After">
                     <div class="absolute inset-0 overflow-hidden" :style="'clip-path: inset(0 ' + (100 - pos) + '% 0 0)'"><img src="{{ $a->url() }}" class="absolute inset-0 size-full object-cover" alt="Before"></div>
-                    <div class="absolute inset-y-0 w-0.5 bg-lime" :style="'left:' + pos + '%'"></div>
+                    <div class="absolute inset-y-0 w-0.5 bg-brand" :style="'left:' + pos + '%'"></div>
                     <span class="absolute left-2 top-2 rounded-md bg-black/70 px-2 py-0.5 text-xs">{{ $a->date->format('j M') }}@if ($a->weight) · {{ Format::kg($a->weight) }} kg @endif</span>
                     <span class="absolute right-2 top-2 rounded-md bg-black/70 px-2 py-0.5 text-xs">{{ $b->date->format('j M') }}@if ($b->weight) · {{ Format::kg($b->weight) }} kg @endif</span>
-                    <input type="range" min="0" max="100" x-model="pos" class="absolute inset-x-4 bottom-4 accent-[#c8f53c]">
+                    <input type="range" min="0" max="100" x-model="pos" class="absolute inset-x-4 bottom-4 accent-brand">
                 </div>
             @else
                 <p class="mt-4 text-center text-sm text-mute">No {{ Str::lower($poses[$comparePose]) }} photo on one of those dates.</p>

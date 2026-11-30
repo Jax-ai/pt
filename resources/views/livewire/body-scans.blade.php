@@ -1,7 +1,7 @@
 @php use App\Support\Format; @endphp
 <div class="space-y-5">
     <header class="flex items-end justify-between pt-2">
-        <div><p class="eyebrow">Technogym body scans</p><h1 class="mt-1 font-display text-4xl font-bold tracking-wide">BODY SCANS</h1></div>
+        <div><p class="eyebrow">Technogym body scans</p><h1 class="mt-1 font-display text-4xl tracking-tight sm:text-5xl">Body scans</h1></div>
         @unless ($adding)<button wire:click="add" class="btn-primary"><x-icon name="plus" class="size-4" /> Add scan</button>@endunless
     </header>
 
@@ -88,10 +88,10 @@
         @if ($scans->count() > 1)
             <section class="card card-pad">
                 <p class="eyebrow mb-3">Trend</p>
-                <div class="h-56" wire:ignore x-data x-init="const d = @js($chart); new Chart($refs.c, { type: 'line', data: { labels: d.labels, datasets: [
-                    { label: 'Weight', data: d.weight, borderColor: '#4cc3ff', tension: .3 }, { label: 'Fat-free mass', data: d.ffm, borderColor: '#c8f53c', tension: .3 },
-                    { label: 'Skeletal muscle', data: d.smm, borderColor: '#3ee0a1', tension: .3 }, { label: 'Fat mass', data: d.fat, borderColor: '#f6b93b', tension: .3, yAxisID: 'y2' } ] },
-                    options: { plugins: { legend: { display: true, position: 'bottom', labels: { boxWidth: 10 } } }, scales: { y: { ticks: { callback: v => v + ' kg' } }, y2: { position: 'right', grid: { display: false } } } } })"><canvas x-ref="c"></canvas></div>
+                <div class="h-56" wire:ignore x-data x-init="const d = @js($chart); ptChart($refs.c, () => ({ type: 'line', data: { labels: d.labels, datasets: [
+                    { label: 'Weight', data: d.weight, borderColor: ptc('sky'), tension: .3 }, { label: 'Fat-free mass', data: d.ffm, borderColor: ptc('brand'), tension: .3 },
+                    { label: 'Skeletal muscle', data: d.smm, borderColor: ptc('mint'), tension: .3 }, { label: 'Fat mass', data: d.fat, borderColor: ptc('amber'), tension: .3, yAxisID: 'y2' } ] },
+                    options: { plugins: { legend: { display: true, position: 'bottom', labels: { boxWidth: 10 } } }, scales: { y: { ticks: { callback: v => v + ' kg' } }, y2: { position: 'right', grid: { display: false } } } } }))"><canvas x-ref="c"></canvas></div>
             </section>
         @endif
 
@@ -108,7 +108,7 @@
                         @endforeach
                         <tr class="border-t border-line"><td class="py-2 pr-4 text-dim">ECW / TBW</td>@foreach ($scans as $s)<td class="pr-4 num text-base">{{ $s->ecwTbw() ?? '–' }}</td>@endforeach</tr>
                         <tr class="border-t border-line"><td class="py-2 pr-4 text-dim">FFMI</td>@foreach ($scans as $s)<td class="pr-4 num text-base">{{ $s->ffmi() ?? '–' }}</td>@endforeach</tr>
-                        <tr class="border-t border-line"><td></td>@foreach ($scans as $s)<td class="pr-4 pt-2"><button wire:click="edit({{ $s->id }})" class="text-xs text-lime">Edit</button> <button wire:click="delete({{ $s->id }})" wire:confirm="Delete this scan?" class="ml-2 text-xs text-rose">Delete</button>
+                        <tr class="border-t border-line"><td></td>@foreach ($scans as $s)<td class="pr-4 pt-2"><button wire:click="edit({{ $s->id }})" class="text-xs text-brand">Edit</button> <button wire:click="delete({{ $s->id }})" wire:confirm="Delete this scan?" class="ml-2 text-xs text-rose">Delete</button>
                             @foreach ($s->screenshotUrls() as $u)<a href="{{ $u }}" target="_blank" class="ml-2 text-xs text-dim underline">img{{ $loop->iteration }}</a>@endforeach</td>@endforeach</tr>
                     </tbody>
                 </table>

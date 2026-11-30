@@ -25,7 +25,7 @@ class PagesTest extends PtTestCase
 
     public function test_dashboard_shows_day_one_and_plan(): void
     {
-        $this->actingAs($this->user)->get('/')->assertSee('DAY 1')->assertSee('Upper (strength)')->assertSee('Barbell bench press');
+        $this->actingAs($this->user)->get('/')->assertSee('Day 1')->assertSee('Upper (strength)')->assertSee('Barbell bench press');
     }
 
     public function test_active_workout_and_finished_session_pages_render(): void
@@ -37,7 +37,7 @@ class PagesTest extends PtTestCase
         $svc->logSet($se, 1, ['weight' => 60, 'reps' => 7, 'rir' => 2]);
         $this->get('/train')->assertOk()->assertSee('Barbell bench press')->assertSee('Log set');
         $svc->finish($s->fresh(), ['rating' => 3]);
-        $this->get('/history/'.$s->id.'?finished=1')->assertOk()->assertSee('WORKOUT DONE');
+        $this->get('/history/'.$s->id.'?finished=1')->assertOk()->assertSee('Workout done');
         $this->get('/progress')->assertOk();
         $this->get('/')->assertOk();
         $this->assertSame('completed', WorkoutSession::find($s->id)->status);

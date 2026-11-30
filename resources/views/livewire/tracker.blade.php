@@ -19,14 +19,14 @@
             <div class="text-right" x-data="elapsed('{{ $session->started_at->toIso8601String() }}')">
                 <p class="num text-2xl leading-none" x-text="text">0:00</p><p class="text-[10px] uppercase tracking-wider text-mute">elapsed</p>
             </div>
-            <button type="button" class="btn-ghost size-10 p-0" :class="wake && 'text-lime border-lime/40'" title="Keep screen on"
+            <button type="button" class="btn-ghost size-10 p-0" :class="wake && 'text-brand border-brand/40'" title="Keep screen on"
                     x-on:click="wake = !wake; localStorage.setItem('pt.wake', wake ? '1' : '0'); wake ? ptWake.on() : ptWake.off()">
-                <x-icon name="sun" class="size-5" />
+                <x-icon name="phone" class="size-5" />
             </button>
         </div>
         <div class="mt-3 flex gap-1">
             @foreach ($session->exercises as $se)
-                <button type="button" wire:click="setCurrent({{ $se->id }})" class="h-1.5 flex-1 rounded-full {{ $se->status === 'done' ? 'bg-lime' : ($se->status === 'skipped' ? 'bg-line-2' : ($current?->id === $se->id ? 'bg-fg' : 'bg-raise')) }}" title="{{ $se->exercise->name }}"></button>
+                <button type="button" wire:click="setCurrent({{ $se->id }})" class="h-1.5 flex-1 rounded-full {{ $se->status === 'done' ? 'bg-brand' : ($se->status === 'skipped' ? 'bg-line-2' : ($current?->id === $se->id ? 'bg-fg' : 'bg-raise')) }}" title="{{ $se->exercise->name }}"></button>
             @endforeach
         </div>
     </header>
@@ -52,7 +52,7 @@
                         @if ($current->replaced_exercise_id)<span class="chip-sky"><x-icon name="swap" class="size-3" /> for {{ $current->replacedExercise?->name }}</span>@endif
                     </div>
                     <h2 class="mt-1 text-xl font-semibold leading-tight">{{ $ex->name }}</h2>
-                    <p class="mt-1 num text-2xl text-lime">{{ $current->prescription() }}@if ($current->target_rir)<span class="ml-2 text-base text-dim">RIR {{ $current->target_rir }}</span>@endif</p>
+                    <p class="mt-1 num text-2xl text-brand">{{ $current->prescription() }}@if ($current->target_rir)<span class="ml-2 text-base text-dim">RIR {{ $current->target_rir }}</span>@endif</p>
                     @if ($current->technique)<p class="mt-1 text-xs font-medium text-amber">{{ $current->technique }}</p>@endif
                 </div>
             </div>
@@ -111,10 +111,10 @@
                          class="border-b border-line/60 px-4 py-2.5 last:border-0" :class="editing && 'bg-raise/50'">
                         {{-- Compact (logged / not active) --}}
                         <button type="button" x-show="!editing" x-on:click="editing = true" class="grid w-full grid-cols-[2rem_1fr_1fr_auto] items-center gap-2 text-left">
-                            <span class="num text-lg" :class="logged ? 'text-lime' : 'text-mute'">{{ $n }}</span>
+                            <span class="num text-lg" :class="logged ? 'text-brand' : 'text-mute'">{{ $n }}</span>
                             <span class="num text-xl" :class="!logged && 'text-mute'" x-text="timed ? (dur ? mins + ' min' : secs + ' s') : (weight ?? '–')"></span>
                             <span class="num text-xl" :class="!logged && 'text-mute'"><span x-show="!timed" x-text="reps ?? '–'"></span><span x-show="!timed && logged && rir !== null && !fail" class="ml-1 text-xs text-mute" x-text="'@' + rir"></span><span x-show="fail" class="ml-1 text-xs text-rose">failed</span></span>
-                            <span class="grid size-10 place-items-center rounded-xl" :class="logged ? (queued ? 'bg-amber/20 text-amber' : 'bg-lime/15 text-lime') : 'bg-base text-mute'">
+                            <span class="grid size-10 place-items-center rounded-xl" :class="logged ? (queued ? 'bg-amber/20 text-amber' : 'bg-brand/15 text-brand') : 'bg-base text-mute'">
                                 <template x-if="logged && !queued"><x-icon name="check" class="size-5" /></template>
                                 <template x-if="queued"><x-icon name="clock" class="size-5" /></template>
                                 <template x-if="!logged"><x-icon name="edit" class="size-4" /></template>
@@ -141,7 +141,7 @@
                                     <p class="mb-1.5 text-[11px] text-mute">Reps left in the tank (RIR)</p>
                                     <div class="grid grid-cols-6 gap-1.5">
                                         <template x-for="v in [0,1,2,3,4]" :key="v">
-                                            <button type="button" x-on:click="rir = v; fail = false" class="h-10 rounded-lg border num text-lg" :class="rir === v && !fail ? 'border-lime bg-lime/15 text-lime' : 'border-line bg-base text-dim'" x-text="v === 4 ? '4+' : v"></button>
+                                            <button type="button" x-on:click="rir = v; fail = false" class="h-10 rounded-lg border num text-lg" :class="rir === v && !fail ? 'border-brand bg-brand/15 text-brand' : 'border-line bg-base text-dim'" x-text="v === 4 ? '4+' : v"></button>
                                         </template>
                                         <button type="button" x-on:click="fail = !fail" class="h-10 rounded-lg border text-xs font-semibold" :class="fail ? 'border-rose bg-rose/15 text-rose' : 'border-line bg-base text-dim'">Fail</button>
                                     </div>
@@ -159,7 +159,7 @@
             @if ($ex->knee_sensitive)
                 <div class="border-t border-line px-4 py-3" x-data="{ k: {{ (int) $current->knee_pain }} }">
                     <div class="mb-1 flex justify-between text-xs"><span class="text-dim">Knee pain</span><span class="num text-base" :class="k > 3 ? 'text-rose' : 'text-fg'" x-text="k + '/10'"></span></div>
-                    <input type="range" min="0" max="10" x-model.number="k" x-on:change="$wire.saveKnee({{ $current->id }}, k)" class="w-full accent-[#c8f53c]">
+                    <input type="range" min="0" max="10" x-model.number="k" x-on:change="$wire.saveKnee({{ $current->id }}, k)" class="w-full accent-brand">
                     <p x-show="k > 3" class="mt-1 text-xs text-rose">Above 3/10 – stop and swap this exercise for the week.</p>
                 </div>
             @endif
@@ -176,7 +176,7 @@
         </section>
     @else
         <section class="card card-pad text-center">
-            <x-icon name="trophy" class="mx-auto size-10 text-lime" />
+            <x-icon name="trophy" class="mx-auto size-10 text-brand" />
             <h2 class="mt-3 text-xl font-semibold">All exercises done</h2>
             <p class="mt-1 text-sm text-dim">Add something extra, or finish and log how it went.</p>
             <button type="button" x-on:click="finishing = true" class="btn-primary btn-lg mt-5 w-full">Finish workout</button>
@@ -189,13 +189,13 @@
         <div class="space-y-2">
             @foreach ($session->exercises as $se)
                 @php $isCur = $current?->id === $se->id; $doneSets = $se->sets->count(); @endphp
-                <div wire:key="row-{{ $se->id }}" class="card flex items-center gap-3 p-2.5 {{ $isCur ? '!border-lime/50' : '' }} {{ $se->status === 'skipped' ? 'opacity-50' : '' }}">
+                <div wire:key="row-{{ $se->id }}" class="card flex items-center gap-3 p-2.5 {{ $isCur ? '!border-brand/50' : '' }} {{ $se->status === 'skipped' ? 'opacity-50' : '' }}">
                     <button type="button" wire:click="setCurrent({{ $se->id }})" class="flex min-w-0 flex-1 items-center gap-3 text-left">
                         <x-demo :exercise="$se->exercise" class="size-12 shrink-0 rounded-lg" />
                         <div class="min-w-0">
                             <p class="truncate text-sm font-medium">{{ $se->exercise->name }}</p>
                             <p class="text-xs text-mute">
-                                @if ($se->status === 'done')<span class="text-lime">Done</span> · {{ $doneSets }} sets
+                                @if ($se->status === 'done')<span class="text-brand">Done</span> · {{ $doneSets }} sets
                                 @elseif ($se->status === 'skipped')Skipped{{ $se->skip_reason ? ' · '.(config('pt.replacement_reasons')[$se->skip_reason] ?? $se->skip_reason) : '' }}
                                 @else {{ $doneSets }}/{{ $se->target_sets }} sets · {{ $se->prescription() }}@endif
                                 @if ($se->superset) · SS {{ $se->superset }}@endif
@@ -229,9 +229,9 @@
         <div wire:key="rest-{{ $session->rest_ends_at->timestamp }}" x-data="restTimer('{{ $session->rest_ends_at->toIso8601String() }}', {{ $total }})" x-show="running"
              class="fixed inset-x-3 bottom-24 z-40 mx-auto max-w-md lg:bottom-6">
             <div class="overflow-hidden rounded-2xl border border-line-2 bg-raise/95 shadow-2xl shadow-black/60 backdrop-blur">
-                <div class="h-1 bg-base"><div class="h-full bg-lime transition-all duration-300" :style="'width:' + (pct * 100) + '%'"></div></div>
+                <div class="h-1 bg-base"><div class="h-full bg-brand transition-all duration-300" :style="'width:' + (pct * 100) + '%'"></div></div>
                 <div class="flex items-center gap-3 px-4 py-3">
-                    <div class="flex-1"><p class="text-[10px] uppercase tracking-wider text-mute" x-text="left > 0 ? 'Rest' : 'Go!'"></p><p class="num text-4xl leading-none" :class="left <= 10 ? 'text-lime' : ''" x-text="text"></p></div>
+                    <div class="flex-1"><p class="text-[10px] uppercase tracking-wider text-mute" x-text="left > 0 ? 'Rest' : 'Go!'"></p><p class="num text-4xl leading-none" :class="left <= 10 ? 'text-brand' : ''" x-text="text"></p></div>
                     <button type="button" wire:click="adjustRest(-15)" class="btn-ghost h-11 px-3 text-sm">−15</button>
                     <button type="button" wire:click="adjustRest(30)" class="btn-ghost h-11 px-3 text-sm">+30</button>
                     <button type="button" wire:click="skipRest" class="btn-primary h-11 px-4 text-sm">Skip</button>
@@ -255,7 +255,7 @@
                         <p class="label">Why?</p>
                         <div class="flex flex-wrap gap-2">
                             @foreach ($reasons as $k => $label)
-                                <button type="button" x-on:click="reason = '{{ $k }}'" class="rounded-xl border px-3 h-9 text-sm" :class="reason === '{{ $k }}' ? 'border-lime bg-lime/10 text-lime' : 'border-line bg-base text-dim'">{{ $label }}</button>
+                                <button type="button" x-on:click="reason = '{{ $k }}'" class="rounded-xl border px-3 h-9 text-sm" :class="reason === '{{ $k }}' ? 'border-brand bg-brand/10 text-brand' : 'border-line bg-base text-dim'">{{ $label }}</button>
                             @endforeach
                         </div>
                         <textarea x-model="notes" rows="2" placeholder="Details for Claude (optional): which machine, what hurt, how busy…" class="field mt-3 text-sm"></textarea>
@@ -314,17 +314,17 @@
                 <p class="label mt-4">How hard was it overall?</p>
                 <div class="grid grid-cols-5 gap-2">
                     <template x-for="(l, v) in ['Easy', 'Moderate', 'Hard', 'Very hard', 'Max']" :key="v">
-                        <button type="button" x-on:click="rating = v + 1" class="h-12 rounded-xl border text-xs" :class="rating === v + 1 ? 'border-lime bg-lime/10 text-lime' : 'border-line bg-base text-dim'" x-text="l"></button>
+                        <button type="button" x-on:click="rating = v + 1" class="h-12 rounded-xl border text-xs" :class="rating === v + 1 ? 'border-brand bg-brand/10 text-brand' : 'border-line bg-base text-dim'" x-text="l"></button>
                     </template>
                 </div>
                 <p class="label mt-4">Energy</p>
                 <div class="grid grid-cols-5 gap-2">
                     <template x-for="v in [1,2,3,4,5]" :key="v">
-                        <button type="button" x-on:click="energy = v" class="h-11 rounded-xl border num text-lg" :class="energy === v ? 'border-lime bg-lime/10 text-lime' : 'border-line bg-base text-dim'" x-text="v"></button>
+                        <button type="button" x-on:click="energy = v" class="h-11 rounded-xl border num text-lg" :class="energy === v ? 'border-brand bg-brand/10 text-brand' : 'border-line bg-base text-dim'" x-text="v"></button>
                     </template>
                 </div>
                 <div class="mt-4"><div class="flex justify-between"><span class="label">Knee pain (worst today)</span><span class="num text-base" :class="knee > 3 ? 'text-rose' : ''" x-text="knee + '/10'"></span></div>
-                    <input type="range" min="0" max="10" x-model.number="knee" class="w-full accent-[#c8f53c]"></div>
+                    <input type="range" min="0" max="10" x-model.number="knee" class="w-full accent-brand"></div>
                 <textarea x-model="n" rows="3" placeholder="Anything Claude should know? Sleep, pumps, busy gym, PR feelings…" class="field mt-4 text-sm"></textarea>
                 <button type="button" class="btn-primary btn-lg mt-4 w-full" x-on:click="ptQueue.flush($wire).then(() => $wire.finish(rating, energy, knee, n))">Save workout</button>
             </div>

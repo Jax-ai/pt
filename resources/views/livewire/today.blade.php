@@ -4,20 +4,20 @@
         <a href="{{ route('today', $d->subDay()->toDateString()) }}" wire:navigate class="btn-ghost size-11 p-0"><x-icon name="chevron-left" /></a>
         <div class="text-center">
             <p class="eyebrow">{{ $dayNumber >= 1 && $dayNumber <= 100 ? 'Day '.$dayNumber.' of 100' : ($dayNumber < 1 ? 'Before the program' : 'After the program') }}</p>
-            <h1 class="font-display text-3xl font-bold tracking-wide">{{ $isToday ? 'TODAY' : Str::upper($d->format('D j M')) }}</h1>
+            <h1 class="font-display text-3xl tracking-tight">{{ $isToday ? 'Today' : $d->format('D j M') }}</h1>
         </div>
         <a href="{{ route('today', $d->addDay()->toDateString()) }}" wire:navigate class="btn-ghost size-11 p-0"><x-icon name="chevron-right" /></a>
     </header>
 
     @if (! $isToday)
-        <div class="text-center"><a href="{{ route('today') }}" wire:navigate class="text-sm text-lime">Back to today</a></div>
+        <div class="text-center"><a href="{{ route('today') }}" wire:navigate class="text-sm text-brand">Back to today</a></div>
     @endif
 
     @if ($workout)
         <section class="card card-pad">
             <div class="flex flex-wrap items-center gap-2">
                 <span class="chip">{{ $workout->typeLabel() }}</span>
-                @if ($phase)<span class="{{ $phase->is_deload ? 'chip-sky' : 'chip-lime' }}">{{ $phase->label() }} · RIR {{ $phase->rir }}</span>@endif
+                @if ($phase)<span class="{{ $phase->is_deload ? 'chip-sky' : 'chip-brand' }}">{{ $phase->label() }} · RIR {{ $phase->rir }}</span>@endif
                 @if ($workout->source !== 'program')<span class="chip-violet"><x-icon name="sparkles" class="size-3.5" /> {{ $workout->source === 'claude' ? 'Built by Claude' : 'Custom' }}</span>@endif
                 @if ($workout->gym)<span class="chip"><x-icon name="pin" class="size-3.5" /> {{ $workout->gym->name }}</span>@endif
             </div>
@@ -57,7 +57,7 @@
                         </div>
                         <p class="text-xs text-mute">{{ $ex->muscleLabel() }}@if ($pe->target_rir) · RIR {{ $pe->target_rir }}@endif</p>
                         <div class="mt-2 flex flex-wrap gap-1.5">
-                            @if ($row['suggest']['weight'])<span class="chip-lime"><x-icon name="weight" class="size-3.5" /> {{ Format::kg($row['suggest']['weight']) }} {{ $ex->loadLabel() }}</span>@endif
+                            @if ($row['suggest']['weight'])<span class="chip-brand"><x-icon name="weight" class="size-3.5" /> {{ Format::kg($row['suggest']['weight']) }} {{ $ex->loadLabel() }}</span>@endif
                             @if ($row['last'])<span class="chip">Last: {{ $row['last']['text'] }}</span>@endif
                             @if ($pe->technique)<span class="chip-amber">{{ $pe->technique }}</span>@endif
                             @if ($ex->knee_sensitive)<span class="chip-amber">Knee ≤ 3/10</span>@endif
