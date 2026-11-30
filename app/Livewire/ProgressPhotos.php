@@ -11,6 +11,7 @@ use App\Services\ImageService;
 use App\Services\ProgramService;
 use App\Services\StatsService;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Livewire\Attributes\Title;
 use Livewire\Component;
 use Livewire\WithFileUploads;
@@ -26,6 +27,9 @@ class ProgressPhotos extends Component
     public string $pose = 'front';
 
     public $upload;
+
+    /** @var array<int, \Livewire\Features\SupportFileUploads\TemporaryUploadedFile> */
+    public $uploads = [];
 
     public ?string $weight = null;
 
@@ -79,6 +83,35 @@ class ProgressPhotos extends Component
         $this->dispatch('toast', message: 'Photo saved');
     }
 
+    /**
+     * Bulk upload for the day. Poses are assigned in the standard order (front, side, back, then flexed) to whatever
+     * the day is still missing; anything beyond that is "other". Each photo's pose can be changed afterwards.
+     */
+    public function updatedUploads(ImageService $images): void
+    {
+        $this->validate(['uploads' => 'array|max:20', 'uploads.*' => 'image|max:20480']);
+        $standard = array_slice(array_keys(ProgressPhoto::POSES), 0, 6);
+        $saved = 0;
+        $failed = 0;
+        foreach ($this->uploads as $file) {
+            $taken = ProgressPhoto::whereDate('date', $this->date)->pluck('pose')->all();
+            $pose = collect($standard)->first(fn ($p) => ! in_array($p, $taken, true)) ?? 'other';
+            try {
+                $stored = $images->store($file, 'progress/'.$this->date);
+                ProgressPhoto::create($stored + ['date' => $this->date, 'pose' => $pose, 'weight' => $this->weight ?: null]);
+                $saved++;
+            } catch (Throwable $e) {
+                report($e);
+                $failed++;
+            }
+        }
+        $this->uploads = [];
+        // The phone shows one "Uploaded N photos" toast at the end of the batches; only report problems here.
+        if ($failed) {
+            $this->dispatch('toast', message: "{$failed} ".Str::plural('photo', $failed)." couldn't be read – try those again", kind: 'error');
+        }
+    }
+
     public function saveCheckin(): void
     {
         $this->validate(['weight' => 'nullable|numeric|between:30,250', 'm.*' => 'nullable|numeric|between:10,200']);
@@ -94,6 +127,7 @@ class ProgressPhotos extends Component
 
     public function setPose(int $id, string $pose): void
     {
+        abort_unless(array_key_exists($pose, ProgressPhoto::POSES), 422);
         ProgressPhoto::findOrFail($id)->update(['pose' => $pose]);
     }
 
@@ -144,7 +178,7 @@ class ProgressPhotos extends Component
             'aiEnabled' => $ai->enabled(),
             'a' => $pick($this->compareA), 'b' => $pick($this->compareB),
             'today' => $this->date,
-            'dayPhotos' => $byDate[$this->date] ?? collect(),
+            'dayPhotos' => ($byDate[$this->date] ?? collect())->sortBy(fn ($p) => [array_search($p->pose, array_keys(ProgressPhoto::POSES), true), $p->id])->values(),
         ]);
     }
 }

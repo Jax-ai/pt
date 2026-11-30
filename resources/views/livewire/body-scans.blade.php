@@ -11,7 +11,7 @@
 
             <div>
                 <p class="label">Screenshots from the Mywellness app</p>
-                <div x-data="imageUploader('uploads', { max: 2400, quality: 0.9, multiple: true })">
+                <div x-data="imageUploader('uploads', { max: 2400, quality: 0.9, multiple: true, noun: 'screenshot' })">
                     <label class="btn-ghost w-full cursor-pointer" :class="busy && 'opacity-60 pointer-events-none'">
                         <x-icon name="camera" class="size-4" /> <span x-text="busy ? 'Uploading ' + progress + '%' : 'Upload screenshots'"></span>
                         <input type="file" accept="image/*" multiple class="hidden" x-on:change="pick">

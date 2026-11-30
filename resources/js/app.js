@@ -105,21 +105,49 @@ document.addEventListener('alpine:init', () => {
     }));
 
     /* Compresses photos on the phone before upload (fast on mobile data, respects EXIF rotation). */
+    /*
+     * Compresses photos on the phone (fast on mobile data, EXIF rotation applied), then uploads them.
+     * With { multiple: true } files go up in small batches, so a whole day's set never hits request-size limits.
+     */
     Alpine.data('imageUploader', (model, opts = {}) => ({
-        busy: false, progress: 0, previews: [], error: null,
+        busy: false, progress: 0, total: 0, sent: 0, phase: '', error: null,
+        get label() {
+            if (!this.busy) return '';
+            if (this.phase === 'prep') return `Preparing ${this.sent}/${this.total}…`;
+            return this.total > 1 ? `Uploading ${Math.min(this.sent + 1, this.total)}/${this.total} · ${this.progress}%` : `Uploading ${this.progress}%`;
+        },
+        send(files) {
+            return new Promise((resolve, reject) => {
+                const progress = (ev) => this.progress = ev.detail.progress;
+                if (opts.multiple) this.$wire.uploadMultiple(model, files, resolve, reject, progress);
+                else this.$wire.upload(model, files[0], resolve, reject, progress);
+            });
+        },
         async pick(e) {
             const files = Array.from(e.target.files || []);
-            if (!files.length) return;
-            this.busy = true; this.error = null; this.previews = [];
-            try {
-                const out = [];
-                for (const f of files) out.push(await window.ptCompress(f, opts.max || 1800, opts.quality || 0.86));
-                this.previews = out.map(f => URL.createObjectURL(f));
-                const done = () => { this.busy = false; this.progress = 0; };
-                if (opts.multiple) this.$wire.uploadMultiple(model, out, done, () => { this.error = 'Upload failed – check your connection and try again.'; done(); }, (ev) => this.progress = ev.detail.progress);
-                else this.$wire.upload(model, out[0], done, () => { this.error = 'Upload failed – check your connection and try again.'; done(); }, (ev) => this.progress = ev.detail.progress);
-            } catch (err) { this.error = 'Could not read that image.'; this.busy = false; }
             e.target.value = '';
+            if (!files.length) return;
+            this.busy = true; this.error = null; this.total = files.length; this.sent = 0; this.phase = 'prep';
+            const out = [];
+            try {
+                for (const f of files) { out.push(await window.ptCompress(f, opts.max || 1800, opts.quality || 0.86)); this.sent++; }
+            } catch (err) { this.error = 'Could not read one of the images.'; this.busy = false; return; }
+            this.phase = 'up'; this.sent = 0;
+            const size = opts.multiple ? (opts.batch || 3) : 1;
+            try {
+                for (let i = 0; i < out.length; i += size) {
+                    this.progress = 0;
+                    await this.send(out.slice(i, i + size));
+                    this.sent = Math.min(out.length, i + size);
+                }
+                if (opts.multiple) {
+                    const noun = opts.noun || 'photo';
+                    window.dispatchEvent(new CustomEvent('toast', { detail: { message: `Uploaded ${this.total} ${noun}${this.total === 1 ? '' : 's'}` } }));
+                }
+            } catch (err) {
+                this.error = this.sent ? `Uploaded ${this.sent} of ${this.total}. Check your connection and add the rest.` : 'Upload failed – check your connection and try again.';
+            }
+            this.busy = false; this.progress = 0;
         },
     }));
 });

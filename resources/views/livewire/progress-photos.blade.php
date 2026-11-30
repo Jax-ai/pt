@@ -11,36 +11,61 @@
             <p class="eyebrow">Check-in</p>
             <input type="date" wire:model.live="date" class="field h-9 w-auto text-sm">
         </div>
-        <div>
-            <p class="label">Pose</p>
-            <div class="grid grid-cols-3 gap-2">
-                @foreach (array_slice($poses, 0, 6, true) as $k => $label)
-                    @php $has = $dayPhotos->contains('pose', $k); @endphp
-                    <button type="button" wire:click="$set('pose', '{{ $k }}')" class="relative h-11 rounded-xl border text-xs font-medium {{ $pose === $k ? 'border-brand bg-brand/10 text-brand' : 'border-line bg-base text-dim' }}">
-                        {{ $label }} @if ($has)<span class="absolute right-1.5 top-1.5 size-1.5 rounded-full bg-brand"></span>@endif
-                    </button>
-                @endforeach
-            </div>
-        </div>
-        <div x-data="imageUploader('upload', { max: 1800 })">
+        {{-- Bulk: the whole day's set in one go --}}
+        <div x-data="imageUploader('uploads', { max: 1800, multiple: true, batch: 3 })">
             <label class="btn-primary btn-lg w-full cursor-pointer" :class="busy && 'opacity-60 pointer-events-none'">
-                <x-icon name="camera" class="size-5" /> <span x-text="busy ? 'Uploading ' + progress + '%' : 'Take / choose photo – {{ $poses[$pose] }}'"></span>
-                <input type="file" accept="image/*" capture="environment" class="hidden" x-on:change="pick">
+                <x-icon name="camera" class="size-5" /> <span x-text="busy ? label : 'Upload all photos for the day'"></span>
+                <input type="file" accept="image/*" multiple class="hidden" x-on:change="pick">
             </label>
+            <div x-show="busy" x-cloak class="bar mt-2 h-1.5"><span :style="'width:' + (total ? ((sent + progress / 100) / total * 100) : 0) + '%'"></span></div>
             <p x-show="error" x-text="error" class="mt-2 text-xs text-rose"></p>
-            @error('upload')<p class="mt-2 text-xs text-rose">{{ $message }}</p>@enderror
+            @error('uploads')<p class="mt-2 text-xs text-rose">{{ $message }}</p>@enderror
+            @error('uploads.*')<p class="mt-2 text-xs text-rose">{{ $message }}</p>@enderror
+            <p class="mt-2 text-xs text-mute">Select them in this order and the poses fill in automatically: front, side, back, then front, side and back flexed. Fix any pose under the photo.</p>
         </div>
+
+        {{-- Day's photos, with a pose picker on each --}}
         @if ($dayPhotos->isNotEmpty())
             <div class="grid grid-cols-3 gap-2 sm:grid-cols-6">
                 @foreach ($dayPhotos as $p)
-                    <div class="group relative overflow-hidden rounded-xl bg-raise" wire:key="dp-{{ $p->id }}">
-                        <img src="{{ $p->thumbUrl() }}" class="aspect-[3/4] w-full object-cover" alt="{{ $p->poseLabel() }}">
-                        <span class="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/80 px-2 pb-1.5 pt-4 text-[10px] font-medium">{{ $p->poseLabel() }}</span>
-                        <button type="button" wire:click="delete({{ $p->id }})" wire:confirm="Delete this photo?" class="absolute right-1 top-1 grid size-7 place-items-center rounded-lg bg-black/60 text-white"><x-icon name="trash" class="size-3.5" /></button>
+                    <div class="overflow-hidden rounded-xl border border-line bg-raise" wire:key="dp-{{ $p->id }}-{{ $p->pose }}">
+                        <div class="relative">
+                            <img src="{{ $p->thumbUrl() }}" class="aspect-[3/4] w-full object-cover" alt="{{ $p->poseLabel() }}">
+                            <button type="button" wire:click="delete({{ $p->id }})" wire:confirm="Delete this photo?" class="absolute right-1 top-1 grid size-7 place-items-center rounded-lg bg-black/60 text-white" aria-label="Delete photo"><x-icon name="trash" class="size-3.5" /></button>
+                        </div>
+                        <select x-on:change="$wire.setPose({{ $p->id }}, $event.target.value)" class="w-full border-0 border-t border-line bg-card px-2 py-1.5 text-[11px] font-medium text-fg focus:outline-none" aria-label="Pose">
+                            @foreach (['front' => 'Front', 'side' => 'Side', 'back' => 'Back', 'front_flexed' => 'Front flex', 'side_flexed' => 'Side flex', 'back_flexed' => 'Back flex', 'other' => 'Other'] as $k => $label)<option value="{{ $k }}" @selected($p->pose === $k)>{{ $label }}</option>@endforeach
+                        </select>
                     </div>
                 @endforeach
             </div>
         @endif
+
+        {{-- Single shot with the camera --}}
+        <details class="group rounded-xl border border-line bg-base">
+            <summary class="flex cursor-pointer list-none items-center justify-between px-3.5 py-3 text-sm font-medium">
+                <span class="flex items-center gap-2"><x-icon name="camera" class="size-4 text-mute" /> Take one photo with the camera</span>
+                <x-icon name="chevron-down" class="size-4 text-mute transition group-open:rotate-180" />
+            </summary>
+            <div class="space-y-3 px-3.5 pb-3.5">
+                <div class="grid grid-cols-3 gap-2">
+                    @foreach (array_slice($poses, 0, 6, true) as $k => $label)
+                        @php $has = $dayPhotos->contains('pose', $k); @endphp
+                        <button type="button" wire:click="$set('pose', '{{ $k }}')" class="relative h-10 rounded-lg border text-xs font-medium {{ $pose === $k ? 'border-brand bg-brand/10 text-brand' : 'border-line bg-card text-dim' }}">
+                            {{ $label }} @if ($has)<span class="absolute right-1.5 top-1.5 size-1.5 rounded-full bg-brand"></span>@endif
+                        </button>
+                    @endforeach
+                </div>
+                <div x-data="imageUploader('upload', { max: 1800 })">
+                    <label class="btn-ghost w-full cursor-pointer" :class="busy && 'opacity-60 pointer-events-none'">
+                        <x-icon name="camera" class="size-4" /> <span x-text="busy ? label : 'Take photo – {{ $poses[$pose] }}'"></span>
+                        <input type="file" accept="image/*" capture="environment" class="hidden" x-on:change="pick">
+                    </label>
+                    <p x-show="error" x-text="error" class="mt-2 text-xs text-rose"></p>
+                    @error('upload')<p class="mt-2 text-xs text-rose">{{ $message }}</p>@enderror
+                </div>
+            </div>
+        </details>
         <div class="divider"></div>
         <div class="grid grid-cols-2 gap-3 sm:grid-cols-5">
             <div class="col-span-2 sm:col-span-1"><label class="label">Weight (kg)</label><input type="number" step="0.05" inputmode="decimal" wire:model="weight" class="field num text-lg"></div>
