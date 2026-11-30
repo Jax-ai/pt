@@ -21,10 +21,12 @@
         </section>
     @endif
     <section class="space-y-3">
-        @foreach ($s->exercises as $se)
+        @foreach (\App\Support\Supersets::blocks($s->exercises) as $block)
+          <x-superset :block="$block">
+          @foreach ($block['items'] as $se)
             <div class="card p-4 {{ $se->status === 'skipped' ? 'opacity-60' : '' }}">
                 <div class="flex items-start justify-between gap-3">
-                    <div><p class="font-medium">{{ $se->exercise->name }}</p>
+                    <div><p class="font-medium"><x-superset-label :block="$block" :exercise="$se" class="mr-1.5 align-text-bottom" />{{ $se->exercise->name }}</p>
                         <p class="text-xs text-mute">Target {{ $se->prescription() }}{{ $se->target_rir ? ' @ RIR '.$se->target_rir : '' }}</p></div>
                     @if ($se->status === 'skipped')<span class="chip">Skipped</span>@endif
                 </div>
@@ -40,6 +42,8 @@
                 @if ($se->knee_pain)<p class="mt-2 text-xs {{ $se->knee_pain > 3 ? 'text-rose' : 'text-amber' }}">Knee {{ $se->knee_pain }}/10</p>@endif
                 @if ($se->feedback)<p class="mt-2 text-xs text-dim">“{{ $se->feedback }}”</p>@endif
             </div>
+          @endforeach
+          </x-superset>
         @endforeach
     </section>
     @if ($s->notes || $s->rating)

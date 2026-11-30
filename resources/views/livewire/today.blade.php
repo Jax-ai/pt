@@ -1,4 +1,4 @@
-@php use App\Support\Format; @endphp
+@php use App\Support\Format; use App\Support\Supersets; @endphp
 <div class="space-y-5">
     <header class="flex items-center justify-between gap-3 pt-2">
         <a href="{{ route('today', $d->subDay()->toDateString()) }}" wire:navigate class="btn-ghost size-11 p-0"><x-icon name="chevron-left" /></a>
@@ -41,18 +41,18 @@
         <p class="px-1 text-xs text-mute">Warm-up: 5 min on the bike, then 2–3 warm-up sets on the first exercise. Rest 2–3 min on compounds, 60–90 s on isolation.</p>
 
         <div class="space-y-3">
-            @foreach ($rows as $row)
-                @php $pe = $row['pe']; $ex = $pe->exercise; $prevSuper = $loop->index > 0 ? $rows[$loop->index - 1]['pe']->superset : null; @endphp
-                @if ($pe->superset && $prevSuper === $pe->superset)
-                    <div class="-my-1.5 flex justify-center"><span class="chip-violet text-[10px]">Superset {{ $pe->superset }}</span></div>
-                @endif
+            @php $byId = collect($rows)->keyBy(fn ($r) => $r['pe']->id); @endphp
+            @foreach (Supersets::blocks(collect($rows)->pluck('pe')) as $block)
+              <x-superset :block="$block">
+              @foreach ($block['items'] as $pe)
+                @php $row = $byId[$pe->id]; $ex = $pe->exercise; @endphp
                 <article class="card flex gap-3.5 p-3.5">
                     <x-exercise-sheet :exercise="$ex" class="shrink-0">
                         <x-demo :exercise="$ex" class="size-24 rounded-xl sm:size-28" />
                     </x-exercise-sheet>
                     <div class="min-w-0 flex-1">
                         <div class="flex items-start justify-between gap-2">
-                            <h3 class="font-semibold leading-snug">{{ $ex->name }}</h3>
+                            <h3 class="font-semibold leading-snug"><x-superset-label :block="$block" :exercise="$pe" class="mr-1.5 align-text-bottom" />{{ $ex->name }}</h3>
                             <span class="shrink-0 num text-lg">{{ $pe->prescription() }}</span>
                         </div>
                         <p class="text-xs text-mute">{{ $ex->muscleLabel() }}@if ($pe->target_rir) · RIR {{ $pe->target_rir }}@endif</p>
@@ -65,6 +65,8 @@
                         @if ($pe->notes)<p class="mt-2 text-xs text-dim">{{ $pe->notes }}</p>@endif
                     </div>
                 </article>
+              @endforeach
+              </x-superset>
             @endforeach
         </div>
     @else

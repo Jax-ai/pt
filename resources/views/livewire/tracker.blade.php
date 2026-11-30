@@ -1,4 +1,8 @@
-@php use App\Support\Format; @endphp
+@php
+    use App\Support\Format;
+    use App\Support\Supersets;
+    $blocks = Supersets::blocks($session->exercises);
+@endphp
 <div class="space-y-4"
      x-data="{ wake: localStorage.getItem('pt.wake') === '1', finishing: false, sheet: null, sheetSe: null, reason: null, notes: '',
                open(kind, se) { this.sheet = kind; this.sheetSe = se; this.reason = null; this.notes = ''; },
@@ -36,9 +40,27 @@
         @php
             $ex = $current->exercise; $i = $info[$current->id]; $sg = $i['suggest']; $last = $i['last'];
             $timed = $ex->isTimed(); $dur = $ex->measure === 'duration';
-            $partner = $current->superset ? $session->exercises->where('superset', $current->superset)->where('id', '!=', $current->id)->first() : null;
+            $currentBlock = $blocks->first(fn ($b) => $b['items']->contains('id', $current->id));
         @endphp
-        <section class="card overflow-hidden" wire:key="current-{{ $current->id }}">
+        <section class="card overflow-hidden {{ $currentBlock['superset'] ? '!border-2 !border-violet/60' : '' }}" wire:key="current-{{ $current->id }}">
+            @if ($currentBlock['superset'])
+                <div class="border-b border-violet/40 bg-violet/10 p-3">
+                    <p class="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-violet"><x-icon name="link" class="size-4" /> Superset {{ $currentBlock['superset'] }}</p>
+                    <p class="mt-1 text-xs text-dim">Alternate one set of each, then rest.</p>
+                    <div class="mt-2 space-y-1.5">
+                        @foreach ($currentBlock['members'] as $label => $member)
+                            @php $isNow = $member->id === $current->id; @endphp
+                            <button type="button" wire:key="ss-{{ $member->id }}" wire:click="setCurrent({{ $member->id }})" @if ($isNow) aria-current="true" @endif
+                                    class="flex w-full items-center gap-2.5 rounded-xl border p-2 text-left {{ $isNow ? 'border-violet bg-card' : 'border-transparent opacity-70' }}">
+                                <x-superset-label :block="$currentBlock" :exercise="$member" />
+                                <span class="min-w-0 flex-1 truncate text-sm {{ $isNow ? 'font-semibold' : '' }}">{{ $member->exercise->name }}</span>
+                                <span class="shrink-0 text-xs text-mute">{{ $member->status === 'skipped' ? 'Skipped' : $member->sets->count().'/'.$member->target_sets.' sets' }}</span>
+                                <span class="w-8 shrink-0 text-right text-[10px] font-bold uppercase text-violet">{{ $isNow ? 'Now' : '' }}</span>
+                            </button>
+                        @endforeach
+                    </div>
+                </div>
+            @endif
             <div class="flex gap-4 p-4">
                 <x-exercise-sheet :exercise="$ex" class="shrink-0">
                     <div class="relative">
@@ -48,7 +70,6 @@
                 </x-exercise-sheet>
                 <div class="min-w-0 flex-1">
                     <div class="flex flex-wrap gap-1.5">
-                        @if ($current->superset)<span class="chip-violet">Superset {{ $current->superset }}{{ $partner ? ' · with '.$partner->exercise->name : '' }}</span>@endif
                         @if ($current->replaced_exercise_id)<span class="chip-sky"><x-icon name="swap" class="size-3" /> for {{ $current->replacedExercise?->name }}</span>@endif
                     </div>
                     <h2 class="mt-1 text-xl font-semibold leading-tight">{{ $ex->name }}</h2>
@@ -187,18 +208,19 @@
     <section>
         <div class="mb-2 flex items-center justify-between px-1"><p class="eyebrow">Order</p><p class="text-xs text-mute">Machine taken? Tap <b>Next</b> on another exercise.</p></div>
         <div class="space-y-2">
-            @foreach ($session->exercises as $se)
+            @foreach ($blocks as $block)
+              <x-superset :block="$block" wire:key="block-{{ $block['items']->first()->id }}">
+              @foreach ($block['items'] as $se)
                 @php $isCur = $current?->id === $se->id; $doneSets = $se->sets->count(); @endphp
                 <div wire:key="row-{{ $se->id }}" class="card flex items-center gap-3 p-2.5 {{ $isCur ? '!border-brand/50' : '' }} {{ $se->status === 'skipped' ? 'opacity-50' : '' }}">
                     <button type="button" wire:click="setCurrent({{ $se->id }})" class="flex min-w-0 flex-1 items-center gap-3 text-left">
                         <x-demo :exercise="$se->exercise" class="size-12 shrink-0 rounded-lg" />
                         <div class="min-w-0">
-                            <p class="truncate text-sm font-medium">{{ $se->exercise->name }}</p>
+                            <p class="flex items-center gap-1.5 text-sm font-medium"><x-superset-label :block="$block" :exercise="$se" /><span class="truncate">{{ $se->exercise->name }}</span></p>
                             <p class="text-xs text-mute">
                                 @if ($se->status === 'done')<span class="text-brand">Done</span> · {{ $doneSets }} sets
                                 @elseif ($se->status === 'skipped')Skipped{{ $se->skip_reason ? ' · '.(config('pt.replacement_reasons')[$se->skip_reason] ?? $se->skip_reason) : '' }}
                                 @else {{ $doneSets }}/{{ $se->target_sets }} sets · {{ $se->prescription() }}@endif
-                                @if ($se->superset) · SS {{ $se->superset }}@endif
                             </p>
                         </div>
                     </button>
@@ -210,6 +232,8 @@
                         <button type="button" wire:click="move({{ $se->id }}, 1)" class="grid h-6 w-8 place-items-center text-mute active:text-fg" aria-label="Move down"><x-icon name="chevron-down" class="size-4" /></button>
                     </div>
                 </div>
+              @endforeach
+              </x-superset>
             @endforeach
         </div>
         <div class="mt-3 grid grid-cols-2 gap-2">

@@ -31,15 +31,20 @@
             <p class="mt-3 text-xs text-amber">Doing {{ $plan->date->format('l') }}'s session today. Ask Claude to re-plan the week afterwards if needed.</p>
         @endif
         @if ($plan)
-            <ul class="mt-4 space-y-2">
-                @foreach ($plan->exercises as $pe)
-                    <li class="flex items-center gap-3">
-                        <x-demo :exercise="$pe->exercise" class="size-10 shrink-0 rounded-lg" />
-                        <span class="flex-1 truncate text-sm">{{ $pe->exercise->name }}</span>
-                        <span class="num text-base text-dim">{{ $pe->prescription() }}</span>
-                    </li>
+            <div class="mt-4 space-y-2">
+                @foreach (\App\Support\Supersets::blocks($plan->exercises) as $block)
+                    <x-superset :block="$block">
+                        @foreach ($block['items'] as $pe)
+                            <div class="flex items-center gap-3">
+                                <x-demo :exercise="$pe->exercise" class="size-10 shrink-0 rounded-lg" />
+                                <x-superset-label :block="$block" :exercise="$pe" />
+                                <span class="flex-1 truncate text-sm">{{ $pe->exercise->name }}</span>
+                                <span class="num text-base text-dim">{{ $pe->prescription() }}</span>
+                            </div>
+                        @endforeach
+                    </x-superset>
                 @endforeach
-            </ul>
+            </div>
         @else
             <p class="mt-3 text-sm text-dim">Start empty and add exercises as you go.</p>
         @endif
