@@ -15,6 +15,7 @@ trap 'www php artisan up' EXIT
 www composer install --no-dev --optimize-autoloader --no-interaction --quiet
 www npm ci --cache /tmp/npm-cache-pt --no-audit --no-fund --loglevel=error
 www npm run build --cache /tmp/npm-cache-pt
+[ -f storage/oauth-private.key ] || www php artisan passport:keys   # OAuth signing keys for MCP sign-in (gitignored)
 www php artisan migrate --force
 www php artisan db:seed --class=ExerciseSeeder --force
 www php artisan optimize:clear >/dev/null
