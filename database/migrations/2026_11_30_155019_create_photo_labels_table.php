@@ -35,10 +35,9 @@ return new class extends Migration
             'back_flexed' => ['Back flexed', 'Back to the camera, flexing (e.g. back double biceps or lat spread).'],
             'other' => ['Other', 'Anything that is not one of the standard poses.'],
         ];
-        $sort = 0;
-        DB::table('photo_labels')->insert(collect($poses)->map(fn ($p, $key) => [
-            'kind' => 'pose', 'key' => $key, 'name' => $p[0], 'description' => $p[1], 'sort' => $sort += 10, 'created_at' => $now, 'updated_at' => $now,
-        ])->values()->all());
+        DB::table('photo_labels')->insert(collect($poses)->keys()->map(fn ($key, $i) => [
+            'kind' => 'pose', 'key' => $key, 'name' => $poses[$key][0], 'description' => $poses[$key][1], 'sort' => ($i + 1) * 10, 'created_at' => $now, 'updated_at' => $now,
+        ])->all());
 
         Schema::table('progress_photos', function (Blueprint $table) {
             $table->string('pose')->nullable()->default(null)->change();

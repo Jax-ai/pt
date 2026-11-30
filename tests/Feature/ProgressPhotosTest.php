@@ -25,6 +25,7 @@ class ProgressPhotosTest extends PtTestCase
         $c->set('uploads', $files(1))->assertHasNoErrors();
 
         $this->assertSame(4, ProgressPhoto::whereDate('date', '2026-12-01')->whereNull('pose')->count());
+        $this->assertSame(['front', 'side', 'back', 'front_flexed', 'side_flexed', 'back_flexed', 'other'], array_keys(PhotoLabel::names('pose')));
         $this->assertEquals(73.4, ProgressPhoto::first()->weight);
         Storage::disk('local')->assertExists(ProgressPhoto::first()->path);
         $c->assertSee('4 unsorted photos');
