@@ -58,7 +58,7 @@ class GetOverview extends BaseTool
             'warnings' => $stats->warnings(),
             'strength_test' => StrengthTest::orderByDesc('date')->first()?->only(['id', 'date', 'status']),
             'gyms' => Gym::orderByDesc('last_used_at')->get(['id', 'name', 'kind'])->map(fn ($g) => $g->only(['id', 'name', 'kind'])),
-            'photos' => ['last_date' => ProgressPhoto::max('date'), 'count' => ProgressPhoto::count(), 'last_analysis' => PhotoAnalysis::max('date')],
+            'photos' => ['last_date' => ProgressPhoto::max('date'), 'count' => ProgressPhoto::count(), 'unsorted' => ProgressPhoto::whereNull('pose')->count(), 'last_analysis' => PhotoAnalysis::max('date')],
             'scans' => BodyScan::count(),
             'coach_notes' => CoachNote::orderByDesc('date')->orderByDesc('id')->limit(3)->get(['id', 'date', 'type', 'title']),
         ]);

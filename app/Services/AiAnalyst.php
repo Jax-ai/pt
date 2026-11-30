@@ -69,7 +69,7 @@ class AiAnalyst
 
     /**
      * @param  Collection<int, ProgressPhoto>  $photos  photos for one check-in date
-     * @param  Collection<int, ProgressPhoto>  $baseline  earlier photos to compare against (same poses)
+     * @param  Collection<int, ProgressPhoto>  $baseline  earlier photos to compare against (same poses, same scene and lighting where possible)
      */
     public function analysePhotos(Collection $photos, Collection $baseline, array $context): PhotoAnalysis
     {
@@ -77,13 +77,13 @@ class AiAnalyst
         if ($baseline->isNotEmpty()) {
             $content[] = ['type' => 'text', 'text' => 'BASELINE photos from '.$baseline->first()->date->toDateString().':'];
             foreach ($baseline as $p) {
-                $content[] = ['type' => 'text', 'text' => 'Baseline – '.$p->poseLabel()];
+                $content[] = ['type' => 'text', 'text' => 'Baseline – '.$p->describe()];
                 $content[] = $this->image($p->absolutePath());
             }
         }
         $content[] = ['type' => 'text', 'text' => 'CURRENT photos from '.$photos->first()->date->toDateString().':'];
         foreach ($photos as $p) {
-            $content[] = ['type' => 'text', 'text' => 'Current – '.$p->poseLabel()];
+            $content[] = ['type' => 'text', 'text' => 'Current – '.$p->describe()];
             $content[] = $this->image($p->absolutePath());
         }
         $content[] = ['type' => 'text', 'text' => "Context (JSON):\n".json_encode($context, JSON_PRETTY_PRINT)];

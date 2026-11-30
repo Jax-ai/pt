@@ -3,49 +3,94 @@
 namespace Tests\Feature;
 
 use App\Livewire\ProgressPhotos;
+use App\Models\PhotoLabel;
 use App\Models\ProgressPhoto;
+use App\Services\AiAnalyst;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Storage;
 use Livewire\Livewire;
 
 class ProgressPhotosTest extends PtTestCase
 {
-    public function test_bulk_upload_assigns_poses_in_order(): void
+    public function test_bulk_upload_arrives_unsorted_and_can_be_labelled_by_hand(): void
     {
         Storage::fake('local');
         $this->actingAs($this->user);
         $files = fn (int $n) => collect(range(1, $n))->map(fn ($i) => UploadedFile::fake()->image("p{$i}.jpg", 900, 1200))->all();
 
         $c = Livewire::test(ProgressPhotos::class)->set('weight', '73.4');
-        // Arrives in batches of 3 from the phone.
-        $c->set('uploads', $files(3))->assertHasNoErrors();
+        // Arrives in batches of 3 from the phone, in any order.
         $c->set('uploads', $files(3))->assertHasNoErrors();
         $c->set('uploads', $files(1))->assertHasNoErrors();
 
-        $poses = ProgressPhoto::whereDate('date', '2026-12-01')->orderBy('id')->pluck('pose')->all();
-        $this->assertSame(['front', 'side', 'back', 'front_flexed', 'side_flexed', 'back_flexed', 'other'], $poses);
+        $this->assertSame(4, ProgressPhoto::whereDate('date', '2026-12-01')->whereNull('pose')->count());
         $this->assertEquals(73.4, ProgressPhoto::first()->weight);
         Storage::disk('local')->assertExists(ProgressPhoto::first()->path);
+        $c->assertSee('4 unsorted photos');
 
-        // A second batch later the same day fills gaps first.
-        $side = ProgressPhoto::where('pose', 'side')->first();
-        $c->call('delete', $side->id);
-        $c->set('uploads', $files(1));
-        $this->assertSame('side', ProgressPhoto::latest('id')->first()->pose);
+        PhotoLabel::create(['kind' => 'scene', 'key' => 'bathroom', 'name' => 'Bathroom mirror']);
+        $photo = ProgressPhoto::first();
+        $c->call('setLabel', $photo->id, 'pose', 'side_flexed')->call('setLabel', $photo->id, 'scene', 'bathroom');
+        $this->assertSame(['side_flexed', 'bathroom'], [$photo->fresh()->pose, $photo->fresh()->scene]);
 
-        // Fix a pose by hand.
-        $other = ProgressPhoto::where('pose', 'other')->first();
-        $c->call('setPose', $other->id, 'front_flexed');
-        $this->assertSame('front_flexed', $other->fresh()->pose);
-
-        $this->get('/photos')->assertOk()->assertSee('Upload all photos for the day');
+        $c->call('setLabel', $photo->id, 'pose', '');
+        $this->assertNull($photo->fresh()->pose);
     }
 
-    public function test_rejects_unknown_pose(): void
+    public function test_rejects_unknown_labels(): void
     {
-        Storage::fake('local');
         $this->actingAs($this->user);
-        $c = Livewire::test(ProgressPhotos::class)->set('uploads', [UploadedFile::fake()->image('a.jpg')]);
-        $c->call('setPose', ProgressPhoto::first()->id, 'sideways')->assertStatus(422);
+        $photo = ProgressPhoto::create(['date' => '2026-12-01', 'path' => 'x.jpg']);
+
+        Livewire::test(ProgressPhotos::class)->call('setLabel', $photo->id, 'pose', 'sideways')->assertStatus(422);
+        Livewire::test(ProgressPhotos::class)->call('setLabel', $photo->id, 'path', 'front')->assertStatus(422);
+        $this->assertNull($photo->fresh()->pose);
+    }
+
+    public function test_like_for_like_compare_only_matches_the_same_scene_and_lighting(): void
+    {
+        $this->actingAs($this->user);
+        $photos = $this->photosInTwoSetups();
+
+        $c = Livewire::test(ProgressPhotos::class)->set('compareMode', 'matched')->set('compareSetup', 'bathroom|evening')->set('comparePose', 'front');
+        $this->assertSame(['2026-12-01', '2026-12-15'], $c->viewData('dates')->all());
+        $this->assertSame([$photos['bathroom_day1']->id, $photos['bathroom_day15']->id], [$c->viewData('a')->id, $c->viewData('b')->id]);
+
+        // Any-dates mode picks the photo on B's day that matches A's setup, and flags mismatched conditions.
+        $c->set('compareMode', 'any')->set('compareA', '2026-12-08')->set('compareB', '2026-12-01');
+        $this->assertSame($photos['gym_day1']->id, $c->viewData('b')->id);
+        $c->set('compareA', '2026-12-01')->set('compareB', '2026-12-08')->assertSee('Different conditions');
+    }
+
+    public function test_analysis_baseline_uses_the_same_scene_and_lighting(): void
+    {
+        $this->actingAs($this->user);
+        $photos = $this->photosInTwoSetups();
+        $this->mock(AiAnalyst::class, function ($ai) use ($photos) {
+            $ai->shouldReceive('enabled')->andReturn(true);
+            $ai->shouldReceive('analysePhotos')->once()
+                ->withArgs(fn (Collection $current, Collection $baseline) => $baseline->pluck('id')->all() === [$photos['gym_day1']->id]);
+        });
+
+        Livewire::test(ProgressPhotos::class)->call('analyse', '2026-12-08');
+    }
+
+    /** @return array<string, ProgressPhoto> */
+    private function photosInTwoSetups(): array
+    {
+        foreach (['scene' => ['bathroom' => 'Bathroom mirror', 'gym' => 'Gym'], 'lighting' => ['evening' => 'Evening downlight', 'daylight' => 'Daylight']] as $kind => $labels) {
+            foreach ($labels as $key => $name) {
+                PhotoLabel::create(['kind' => $kind, 'key' => $key, 'name' => $name]);
+            }
+        }
+        $photo = fn (string $date, string $scene, string $lighting) => ProgressPhoto::create(['date' => $date, 'pose' => 'front', 'scene' => $scene, 'lighting' => $lighting, 'path' => 'x.jpg']);
+
+        return [
+            'bathroom_day1' => $photo('2026-12-01', 'bathroom', 'evening'),
+            'gym_day1' => $photo('2026-12-01', 'gym', 'daylight'),
+            'gym_day8' => $photo('2026-12-08', 'gym', 'daylight'),
+            'bathroom_day15' => $photo('2026-12-15', 'bathroom', 'evening'),
+        ];
     }
 }

@@ -21,21 +21,37 @@
             <p x-show="error" x-text="error" class="mt-2 text-xs text-rose"></p>
             @error('uploads')<p class="mt-2 text-xs text-rose">{{ $message }}</p>@enderror
             @error('uploads.*')<p class="mt-2 text-xs text-rose">{{ $message }}</p>@enderror
-            <p class="mt-2 text-xs text-mute">Select them in this order and the poses fill in automatically: front, side, back, then front, side and back flexed. Fix any pose under the photo.</p>
+            <p class="mt-2 text-xs text-mute">Any order is fine. Then ask Claude <i>“Sort my progress photos”</i> – it sets the pose, scene and lighting of each one. You can also fix them under each photo.</p>
         </div>
 
-        {{-- Day's photos, with a pose picker on each --}}
+        @if ($unsortedCount)
+            <div class="flex items-start gap-3 rounded-xl border border-amber/30 bg-amber/5 p-3.5 text-sm">
+                <x-icon name="sparkles" class="mt-0.5 size-4 shrink-0 text-amber" />
+                <p class="text-dim"><b class="text-fg">{{ $unsortedCount }} unsorted {{ Str::plural('photo', $unsortedCount) }}.</b> Ask Claude: <i>“Sort my progress photos”</i>. It sorts them into poses and tags the scene and lighting, so like-for-like photos can be compared.</p>
+            </div>
+        @endif
+
+        {{-- Day's photos, with pose / scene / lighting pickers on each --}}
         @if ($dayPhotos->isNotEmpty())
             <div class="grid grid-cols-3 gap-2 sm:grid-cols-6">
                 @foreach ($dayPhotos as $p)
-                    <div class="overflow-hidden rounded-xl border border-line bg-raise" wire:key="dp-{{ $p->id }}-{{ $p->pose }}">
+                    <div class="overflow-hidden rounded-xl border bg-raise {{ $p->isSorted() ? 'border-line' : 'border-amber/60' }}" wire:key="dp-{{ $p->id }}-{{ $p->pose }}-{{ $p->scene }}-{{ $p->lighting }}">
                         <div class="relative">
                             <img src="{{ $p->thumbUrl() }}" class="aspect-[3/4] w-full object-cover" alt="{{ $p->poseLabel() }}">
                             <button type="button" wire:click="delete({{ $p->id }})" wire:confirm="Delete this photo?" class="absolute right-1 top-1 grid size-7 place-items-center rounded-lg bg-black/60 text-white" aria-label="Delete photo"><x-icon name="trash" class="size-3.5" /></button>
                         </div>
-                        <select x-on:change="$wire.setPose({{ $p->id }}, $event.target.value)" class="w-full border-0 border-t border-line bg-card px-2 py-1.5 text-[11px] font-medium text-fg focus:outline-none" aria-label="Pose">
-                            @foreach (['front' => 'Front', 'side' => 'Side', 'back' => 'Back', 'front_flexed' => 'Front flex', 'side_flexed' => 'Side flex', 'back_flexed' => 'Back flex', 'other' => 'Other'] as $k => $label)<option value="{{ $k }}" @selected($p->pose === $k)>{{ $label }}</option>@endforeach
+                        <select x-on:change="$wire.setLabel({{ $p->id }}, 'pose', $event.target.value)" class="w-full border-0 border-t border-line bg-card px-2 py-1.5 text-[11px] font-medium {{ $p->isSorted() ? 'text-fg' : 'text-amber' }} focus:outline-none" aria-label="Pose">
+                            <option value="" @selected(! $p->isSorted())>Unsorted</option>
+                            @foreach ($poses as $k => $label)<option value="{{ $k }}" @selected($p->pose === $k)>{{ $label }}</option>@endforeach
                         </select>
+                        @foreach (['scene' => $scenes, 'lighting' => $lightings] as $kind => $options)
+                            @if ($options)
+                                <select x-on:change="$wire.setLabel({{ $p->id }}, '{{ $kind }}', $event.target.value)" class="w-full border-0 border-t border-line bg-card px-2 py-1 text-[10px] text-dim focus:outline-none" aria-label="{{ ucfirst($kind) }}">
+                                    <option value="" @selected(! $p->{$kind})>{{ $kind === 'scene' ? 'Scene?' : 'Lighting?' }}</option>
+                                    @foreach ($options as $k => $label)<option value="{{ $k }}" @selected($p->{$kind} === $k)>{{ $label }}</option>@endforeach
+                                </select>
+                            @endif
+                        @endforeach
                     </div>
                 @endforeach
             </div>
@@ -49,7 +65,7 @@
             </summary>
             <div class="space-y-3 px-3.5 pb-3.5">
                 <div class="grid grid-cols-3 gap-2">
-                    @foreach (array_slice($poses, 0, 6, true) as $k => $label)
+                    @foreach (\Illuminate\Support\Arr::except($poses, ['other']) as $k => $label)
                         @php $has = $dayPhotos->contains('pose', $k); @endphp
                         <button type="button" wire:click="$set('pose', '{{ $k }}')" class="relative h-10 rounded-lg border text-xs font-medium {{ $pose === $k ? 'border-brand bg-brand/10 text-brand' : 'border-line bg-card text-dim' }}">
                             {{ $label }} @if ($has)<span class="absolute right-1.5 top-1.5 size-1.5 rounded-full bg-brand"></span>@endif
@@ -58,7 +74,7 @@
                 </div>
                 <div x-data="imageUploader('upload', { max: 1800 })">
                     <label class="btn-ghost w-full cursor-pointer" :class="busy && 'opacity-60 pointer-events-none'">
-                        <x-icon name="camera" class="size-4" /> <span x-text="busy ? label : 'Take photo – {{ $poses[$pose] }}'"></span>
+                        <x-icon name="camera" class="size-4" /> <span x-text="busy ? label : 'Take photo – {{ $poses[$pose] ?? $pose }}'"></span>
                         <input type="file" accept="image/*" capture="environment" class="hidden" x-on:change="pick">
                     </label>
                     <p x-show="error" x-text="error" class="mt-2 text-xs text-rose"></p>
@@ -78,25 +94,62 @@
     </section>
 
     {{-- Compare --}}
-    @if ($dates->count() >= 1)
+    @if ($byDate->isNotEmpty())
         <section class="card card-pad">
-            <p class="eyebrow mb-3">Compare</p>
-            <div class="grid grid-cols-3 gap-2">
-                <select wire:model.live="compareA" class="field h-10 text-sm">@foreach ($dates as $d)<option value="{{ $d }}">{{ \Carbon\Carbon::parse($d)->format('j M') }}</option>@endforeach</select>
-                <select wire:model.live="comparePose" class="field h-10 text-sm">@foreach ($poses as $k => $l)<option value="{{ $k }}">{{ $l }}</option>@endforeach</select>
-                <select wire:model.live="compareB" class="field h-10 text-sm">@foreach ($dates as $d)<option value="{{ $d }}">{{ \Carbon\Carbon::parse($d)->format('j M') }}</option>@endforeach</select>
-            </div>
-            @if ($a && $b)
-                <div class="relative mx-auto mt-4 aspect-[3/4] max-w-md select-none overflow-hidden rounded-2xl bg-raise" x-data="{ pos: 50 }" wire:key="cmp-{{ $a->id }}-{{ $b->id }}">
-                    <img src="{{ $b->url() }}" class="absolute inset-0 size-full object-cover" alt="After">
-                    <div class="absolute inset-0 overflow-hidden" :style="'clip-path: inset(0 ' + (100 - pos) + '% 0 0)'"><img src="{{ $a->url() }}" class="absolute inset-0 size-full object-cover" alt="Before"></div>
-                    <div class="absolute inset-y-0 w-0.5 bg-brand" :style="'left:' + pos + '%'"></div>
-                    <span class="absolute left-2 top-2 rounded-md bg-black/70 px-2 py-0.5 text-xs">{{ $a->date->format('j M') }}@if ($a->weight) · {{ Format::kg($a->weight) }} kg @endif</span>
-                    <span class="absolute right-2 top-2 rounded-md bg-black/70 px-2 py-0.5 text-xs">{{ $b->date->format('j M') }}@if ($b->weight) · {{ Format::kg($b->weight) }} kg @endif</span>
-                    <input type="range" min="0" max="100" x-model="pos" class="absolute inset-x-4 bottom-4 accent-brand">
+            <div class="mb-3 flex items-center justify-between gap-3">
+                <p class="eyebrow">Compare</p>
+                <div class="flex rounded-lg border border-line bg-base p-0.5 text-xs font-medium">
+                    <button type="button" wire:click="$set('compareMode', 'any')" class="rounded-md px-2.5 py-1 {{ $compareMode === 'any' ? 'bg-card text-fg shadow-sm' : 'text-mute' }}">Any dates</button>
+                    <button type="button" wire:click="$set('compareMode', 'matched')" class="rounded-md px-2.5 py-1 {{ $compareMode === 'matched' ? 'bg-card text-fg shadow-sm' : 'text-mute' }}">Like-for-like</button>
                 </div>
+            </div>
+
+            @if ($compareMode === 'matched' && ! $setups)
+                <p class="py-4 text-center text-sm text-mute">No photos have a scene and lighting yet. Ask Claude to sort your photos, then compare photos taken in the same place and light.</p>
             @else
-                <p class="mt-4 text-center text-sm text-mute">No {{ Str::lower($poses[$comparePose]) }} photo on one of those dates.</p>
+                @if ($compareMode === 'matched')
+                    <select wire:model.live="compareSetup" class="field mb-2 h-10 text-sm" aria-label="Scene and lighting">
+                        @foreach ($setups as $key => $setup)<option value="{{ $key }}">{{ $setup['label'] }} ({{ $setup['dates'] }} {{ Str::plural('date', $setup['dates']) }})</option>@endforeach
+                    </select>
+                @endif
+                <div class="grid grid-cols-3 gap-2">
+                    <select wire:model.live="compareA" class="field h-10 text-sm" aria-label="Before">@foreach ($dates as $d)<option value="{{ $d }}">{{ \Carbon\Carbon::parse($d)->format('j M') }}</option>@endforeach</select>
+                    <select wire:model.live="comparePose" class="field h-10 text-sm" aria-label="Pose">@foreach ($comparePoses as $k => $l)<option value="{{ $k }}">{{ $l }}</option>@endforeach</select>
+                    <select wire:model.live="compareB" class="field h-10 text-sm" aria-label="After">@foreach ($dates as $d)<option value="{{ $d }}">{{ \Carbon\Carbon::parse($d)->format('j M') }}</option>@endforeach</select>
+                </div>
+                @if ($a && $b)
+                    <div class="relative mx-auto mt-4 aspect-[3/4] max-w-md select-none overflow-hidden rounded-2xl bg-raise" x-data="{ pos: 50 }" wire:key="cmp-{{ $a->id }}-{{ $b->id }}">
+                        <img src="{{ $b->url() }}" class="absolute inset-0 size-full object-cover" alt="After">
+                        <div class="absolute inset-0 overflow-hidden" :style="'clip-path: inset(0 ' + (100 - pos) + '% 0 0)'"><img src="{{ $a->url() }}" class="absolute inset-0 size-full object-cover" alt="Before"></div>
+                        <div class="absolute inset-y-0 w-0.5 bg-brand" :style="'left:' + pos + '%'"></div>
+                        <span class="absolute left-2 top-2 rounded-md bg-black/70 px-2 py-0.5 text-xs">{{ $a->date->format('j M') }}@if ($a->weight) · {{ Format::kg($a->weight) }} kg @endif</span>
+                        <span class="absolute right-2 top-2 rounded-md bg-black/70 px-2 py-0.5 text-xs">{{ $b->date->format('j M') }}@if ($b->weight) · {{ Format::kg($b->weight) }} kg @endif</span>
+                        <input type="range" min="0" max="100" x-model="pos" class="absolute inset-x-4 bottom-4 accent-brand">
+                    </div>
+                    @if ($compareMode === 'matched')
+                        <p class="mt-2 text-center text-xs text-mint">Same scene and lighting: {{ $a->setupLabel() }}</p>
+                    @elseif ($a->setupKey() && $a->setupKey() === $b->setupKey())
+                        <p class="mt-2 text-center text-xs text-mint">Same scene and lighting: {{ $a->setupLabel() }}</p>
+                    @elseif ($a->setupKey() && $b->setupKey())
+                        <p class="mt-2 text-center text-xs text-amber">Different conditions: {{ $a->setupLabel() }} vs {{ $b->setupLabel() }}. Light and location changes can look like physique changes.</p>
+                    @else
+                        <p class="mt-2 text-center text-xs text-mute">Scene and lighting unknown for {{ $a->setupKey() || $b->setupKey() ? 'one photo' : 'these photos' }}. Ask Claude to sort them for like-for-like comparisons.</p>
+                    @endif
+                @else
+                    <p class="mt-4 text-center text-sm text-mute">No {{ Str::lower($comparePoses[$comparePose] ?? $comparePose) }} photo on one of those dates.</p>
+                @endif
+
+                @if ($series->count() > 1)
+                    <div class="-mx-1 mt-4 flex gap-2 overflow-x-auto px-1 pb-1 no-scrollbar">
+                        @foreach ($series as $p)
+                            <button type="button" wire:key="series-{{ $p->id }}" wire:click="$set('compareB', '{{ $p->date->toDateString() }}')" class="relative w-20 shrink-0 overflow-hidden rounded-lg border-2 {{ $b?->id === $p->id ? 'border-brand' : ($a?->id === $p->id ? 'border-line' : 'border-transparent') }} bg-raise">
+                                <img src="{{ $p->thumbUrl() }}" loading="lazy" class="aspect-[3/4] w-full object-cover" alt="{{ $p->date->format('j M') }}">
+                                <span class="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/80 px-1.5 pb-1 pt-3 text-left text-[10px]">{{ $p->date->format('j M') }}</span>
+                            </button>
+                        @endforeach
+                    </div>
+                    <p class="mt-1 text-xs text-mute">Every {{ Str::lower($comparePoses[$comparePose] ?? '') }} photo in this scene and light. Tap one to compare it.</p>
+                @endif
             @endif
         </section>
     @endif
@@ -114,9 +167,9 @@
             </div>
             <div class="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1 no-scrollbar" x-data="{ zoom: null }">
                 @foreach ($set as $p)
-                    <button type="button" x-on:click="zoom = '{{ $p->url() }}'" class="relative w-28 shrink-0 overflow-hidden rounded-xl bg-raise">
-                        <img src="{{ $p->thumbUrl() }}" loading="lazy" class="aspect-[3/4] w-full object-cover" alt="">
-                        <span class="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/80 px-2 pb-1 pt-3 text-left text-[10px]">{{ $p->poseLabel() }}</span>
+                    <button type="button" wire:key="tl-{{ $p->id }}" x-on:click="zoom = '{{ $p->url() }}'" class="relative w-28 shrink-0 overflow-hidden rounded-xl bg-raise">
+                        <img src="{{ $p->thumbUrl() }}" loading="lazy" class="aspect-[3/4] w-full object-cover" alt="{{ $p->describe() }}">
+                        <span class="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/80 px-2 pb-1 pt-3 text-left text-[10px] leading-tight"><span class="{{ $p->isSorted() ? '' : 'text-amber' }}">{{ $p->poseLabel() }}</span>@if ($p->setupLabel())<br><span class="text-white/70">{{ $p->setupLabel() }}</span>@endif</span>
                     </button>
                 @endforeach
                 <template x-teleport="body"><div x-show="zoom" x-cloak x-on:click="zoom = null" class="fixed inset-0 z-[70] grid place-items-center bg-black/95 p-4"><img :src="zoom" class="max-h-full max-w-full rounded-xl"></div></template>
@@ -159,7 +212,7 @@
     @endforeach
 
     @if ($byDate->isEmpty())
-        <p class="py-6 text-center text-sm text-mute">No photos yet. Take your Day-1 set: front, side and back, relaxed and flexed.</p>
+        <p class="py-6 text-center text-sm text-mute">No photos yet. Take your Day-1 set (front, side and back, relaxed and flexed) and upload them in any order.</p>
     @endif
     @unless ($aiEnabled)
         <p class="text-center text-xs text-mute">To analyse photos, ask Claude: “Analyse my latest progress photos” – it reads them over MCP and saves the analysis here.</p>

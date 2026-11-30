@@ -2,18 +2,23 @@
 
 namespace App\Livewire;
 
+use App\Models\BodyScan;
 use App\Models\DailyLog;
 use App\Models\Measurement;
 use App\Models\PhotoAnalysis;
+use App\Models\PhotoLabel;
 use App\Models\ProgressPhoto;
 use App\Services\AiAnalyst;
 use App\Services\ImageService;
 use App\Services\ProgramService;
 use App\Services\StatsService;
+use Illuminate\Contracts\View\View;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Livewire\Attributes\Title;
 use Livewire\Component;
+use Livewire\Features\SupportFileUploads\TemporaryUploadedFile;
 use Livewire\WithFileUploads;
 use Throwable;
 
@@ -28,7 +33,7 @@ class ProgressPhotos extends Component
 
     public $upload;
 
-    /** @var array<int, \Livewire\Features\SupportFileUploads\TemporaryUploadedFile> */
+    /** @var array<int, TemporaryUploadedFile> */
     public $uploads = [];
 
     public ?string $weight = null;
@@ -40,6 +45,12 @@ class ProgressPhotos extends Component
     public ?string $compareB = null;
 
     public string $comparePose = 'front';
+
+    /** 'any' compares the pose across any two dates; 'matched' only compares photos with the same scene and lighting. */
+    public string $compareMode = 'any';
+
+    /** Scene + lighting key ("scene|lighting") for matched comparisons. */
+    public ?string $compareSetup = null;
 
     public bool $analysing = false;
 
@@ -66,7 +77,7 @@ class ProgressPhotos extends Component
 
     public function updatedUpload(ImageService $images): void
     {
-        $this->validate(['upload' => 'image|max:20480', 'pose' => 'required|in:'.implode(',', array_keys(ProgressPhoto::POSES))]);
+        $this->validate(['upload' => 'image|max:20480', 'pose' => 'required|in:'.implode(',', array_keys(PhotoLabel::names('pose')))]);
         try {
             $stored = $images->store($this->upload, 'progress/'.$this->date);
         } catch (Throwable $e) {
@@ -77,29 +88,24 @@ class ProgressPhotos extends Component
         ProgressPhoto::create($stored + ['date' => $this->date, 'pose' => $this->pose, 'weight' => $this->weight ?: null]);
         $this->upload = null;
         // Step to the next pose in the standard set.
-        $order = array_keys(ProgressPhoto::POSES);
+        $order = array_values(array_diff(array_keys(PhotoLabel::names('pose')), ['other']));
         $i = array_search($this->pose, $order, true);
-        $this->pose = $order[min($i + 1, count($order) - 2)];
+        $this->pose = $i === false ? $this->pose : $order[min($i + 1, count($order) - 1)];
         $this->dispatch('toast', message: 'Photo saved');
     }
 
     /**
-     * Bulk upload for the day. Poses are assigned in the standard order (front, side, back, then flexed) to whatever
-     * the day is still missing; anything beyond that is "other". Each photo's pose can be changed afterwards.
+     * Bulk upload for the day, in any order. Photos arrive unsorted; Claude assigns pose, scene and lighting over MCP
+     * (sort_progress_photos), or they can be set by hand under each photo.
      */
     public function updatedUploads(ImageService $images): void
     {
         $this->validate(['uploads' => 'array|max:20', 'uploads.*' => 'image|max:20480']);
-        $standard = array_slice(array_keys(ProgressPhoto::POSES), 0, 6);
-        $saved = 0;
         $failed = 0;
         foreach ($this->uploads as $file) {
-            $taken = ProgressPhoto::whereDate('date', $this->date)->pluck('pose')->all();
-            $pose = collect($standard)->first(fn ($p) => ! in_array($p, $taken, true)) ?? 'other';
             try {
                 $stored = $images->store($file, 'progress/'.$this->date);
-                ProgressPhoto::create($stored + ['date' => $this->date, 'pose' => $pose, 'weight' => $this->weight ?: null]);
-                $saved++;
+                ProgressPhoto::create($stored + ['date' => $this->date, 'pose' => null, 'weight' => $this->weight ?: null]);
             } catch (Throwable $e) {
                 report($e);
                 $failed++;
@@ -125,10 +131,12 @@ class ProgressPhotos extends Component
         $this->dispatch('toast', message: 'Check-in saved');
     }
 
-    public function setPose(int $id, string $pose): void
+    /** Set a photo's pose, scene or lighting by hand. An empty key clears it (an unsorted pose). */
+    public function setLabel(int $id, string $kind, string $key): void
     {
-        abort_unless(array_key_exists($pose, ProgressPhoto::POSES), 422);
-        ProgressPhoto::findOrFail($id)->update(['pose' => $pose]);
+        abort_unless(in_array($kind, PhotoLabel::KINDS, true), 422);
+        abort_unless($key === '' || array_key_exists($key, PhotoLabel::names($kind)), 422);
+        ProgressPhoto::findOrFail($id)->update([$kind => $key === '' ? null : $key]);
     }
 
     public function delete(int $id): void
@@ -146,14 +154,14 @@ class ProgressPhotos extends Component
         }
         $firstDate = ProgressPhoto::orderBy('date')->value('date');
         $baseline = $firstDate && $firstDate->toDateString() !== $date
-            ? ProgressPhoto::whereDate('date', $firstDate->toDateString())->whereIn('pose', $photos->pluck('pose'))->get()
+            ? $this->baselineFor($photos, ProgressPhoto::whereDate('date', $firstDate->toDateString())->whereNotNull('pose')->orderBy('id')->get())
             : collect();
         try {
             $ai->analysePhotos($photos, $baseline, [
                 'program_day' => $program->dayNumber($date), 'phase' => $program->phaseForDate($date)?->name,
                 'weight_on_date' => DailyLog::whereDate('date', '<=', $date)->whereNotNull('weight')->orderByDesc('date')->value('weight'),
                 'start_weight' => config('pt.athlete.start_weight'), 'height_cm' => config('pt.athlete.height_cm'),
-                'latest_scan' => \App\Models\BodyScan::orderByDesc('date')->first()?->only(['date', 'weight', 'body_fat_pct', 'smm', 'ffm']),
+                'latest_scan' => BodyScan::orderByDesc('date')->first()?->only(['date', 'weight', 'body_fat_pct', 'smm', 'ffm']),
                 'goal' => 'Maximum lean size by Day 100; 77–78 kg at 13–15% body fat',
             ]);
             $this->dispatch('toast', message: 'Analysis ready');
@@ -163,22 +171,96 @@ class ProgressPhotos extends Component
         }
     }
 
-    public function render(AiAnalyst $ai)
+    /**
+     * Baseline photos for an analysis: the same poses, taken in the same scene and lighting when the baseline day has
+     * them, so light and location changes aren't read as physique changes.
+     *
+     * @param  Collection<int, ProgressPhoto>  $current
+     * @param  Collection<int, ProgressPhoto>  $candidates
+     * @return Collection<int, ProgressPhoto>
+     */
+    private function baselineFor(Collection $current, Collection $candidates): Collection
     {
-        $photos = ProgressPhoto::orderByDesc('date')->orderBy('id')->get();
-        $byDate = $photos->groupBy(fn ($p) => $p->date->toDateString());
-        $dates = $byDate->keys()->sort()->values();
-        $pick = fn ($d) => $d ? ($byDate[$d] ?? collect())->firstWhere('pose', $this->comparePose) : null;
+        return $current->whereNotNull('pose')->groupBy('pose')->map(function ($photos, $pose) use ($candidates) {
+            $samePose = $candidates->where('pose', $pose);
+            $setups = $photos->map->setupKey()->filter();
 
-        return view('livewire.progress-photos', [
+            return $samePose->filter(fn ($p) => $p->setupKey() && $setups->contains($p->setupKey()))->whenEmpty(fn () => $samePose->take(1));
+        })->flatten(1)->unique('id')->values();
+    }
+
+    public function render(AiAnalyst $ai): View
+    {
+        $poseNames = PhotoLabel::names('pose');
+        $poseOrder = array_flip(array_keys($poseNames));
+        // Unsorted first so they're easy to spot, then the pose order, then by setup.
+        $order = fn ($p) => [$p->pose === null ? -1 : ($poseOrder[$p->pose] ?? 999), $p->setupKey() ?? '', $p->id];
+
+        $photos = ProgressPhoto::orderByDesc('date')->orderBy('id')->get();
+        $byDate = $photos->groupBy(fn ($p) => $p->date->toDateString())->map(fn ($set) => $set->sortBy($order)->values());
+        $compare = $this->compareMode === 'matched' ? $this->matchedComparison($photos, $poseNames) : $this->anyComparison($byDate, $poseNames);
+
+        return view('livewire.progress-photos', $compare + [
             'byDate' => $byDate,
-            'dates' => $dates,
-            'poses' => ProgressPhoto::POSES,
+            'poses' => $poseNames,
+            'scenes' => PhotoLabel::names('scene'),
+            'lightings' => PhotoLabel::names('lighting'),
+            'unsortedCount' => $photos->whereNull('pose')->count(),
             'analyses' => PhotoAnalysis::orderByDesc('date')->orderByDesc('id')->get()->groupBy(fn ($a) => $a->date->toDateString()),
             'aiEnabled' => $ai->enabled(),
-            'a' => $pick($this->compareA), 'b' => $pick($this->compareB),
             'today' => $this->date,
-            'dayPhotos' => ($byDate[$this->date] ?? collect())->sortBy(fn ($p) => [array_search($p->pose, array_keys(ProgressPhoto::POSES), true), $p->id])->values(),
+            'dayPhotos' => $byDate[$this->date] ?? collect(),
         ]);
+    }
+
+    /**
+     * Any two dates, one pose. B prefers a photo in the same scene and lighting as A when that day has several.
+     *
+     * @return array{dates: Collection<int, string>, comparePoses: array<string, string>, a: ?ProgressPhoto, b: ?ProgressPhoto, series: Collection<int, ProgressPhoto>, setups: array<string, array{label: string, dates: int}>}
+     */
+    private function anyComparison(Collection $byDate, array $poseNames): array
+    {
+        $dates = $byDate->keys()->sort()->values();
+        $a = $this->compareA ? ($byDate[$this->compareA] ?? collect())->firstWhere('pose', $this->comparePose) : null;
+        $bCandidates = $this->compareB ? ($byDate[$this->compareB] ?? collect())->where('pose', $this->comparePose) : collect();
+        $b = $bCandidates->first(fn ($p) => $a?->setupKey() && $p->setupKey() === $a->setupKey()) ?? $bCandidates->first();
+
+        return ['dates' => $dates, 'comparePoses' => $poseNames, 'a' => $a, 'b' => $b, 'series' => collect(), 'setups' => []];
+    }
+
+    /**
+     * Like-for-like: only photos with the same scene, lighting and pose, across every date that has that combination.
+     *
+     * @return array{dates: Collection<int, string>, comparePoses: array<string, string>, a: ?ProgressPhoto, b: ?ProgressPhoto, series: Collection<int, ProgressPhoto>, setups: array<string, array{label: string, dates: int}>}
+     */
+    private function matchedComparison(Collection $photos, array $poseNames): array
+    {
+        $matchable = $photos->filter(fn ($p) => $p->pose !== null && $p->setupKey() !== null);
+        $setups = $matchable->groupBy(fn ($p) => $p->setupKey())
+            ->map(fn ($g) => ['label' => $g->first()->setupLabel(), 'dates' => $g->map(fn ($p) => $p->date->toDateString())->unique()->count()])
+            ->sortByDesc('dates')->all();
+        if (! array_key_exists((string) $this->compareSetup, $setups)) {
+            $this->compareSetup = array_key_first($setups);
+        }
+
+        $inSetup = $matchable->filter(fn ($p) => $p->setupKey() === $this->compareSetup);
+        $comparePoses = array_intersect_key($poseNames, $inSetup->groupBy('pose')->all());
+        if (! array_key_exists($this->comparePose, $comparePoses) && $comparePoses) {
+            $this->comparePose = array_key_first($comparePoses);
+        }
+
+        // One photo per date: the first of that pose in this setup.
+        $series = $inSetup->where('pose', $this->comparePose)->sortBy('id')
+            ->unique(fn ($p) => $p->date->toDateString())->sortBy(fn ($p) => $p->date->toDateString())->values();
+        $byDate = $series->keyBy(fn ($p) => $p->date->toDateString());
+        $dates = $byDate->keys()->values();
+        if (! $dates->contains($this->compareA)) {
+            $this->compareA = $dates->first();
+        }
+        if (! $dates->contains($this->compareB)) {
+            $this->compareB = $dates->last();
+        }
+
+        return ['dates' => $dates, 'comparePoses' => $comparePoses, 'a' => $byDate[$this->compareA] ?? null, 'b' => $byDate[$this->compareB] ?? null, 'series' => $series, 'setups' => $setups];
     }
 }

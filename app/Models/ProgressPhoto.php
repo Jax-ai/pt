@@ -2,21 +2,21 @@
 
 namespace App\Models;
 
+use App\Casts\DateOnly;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Storage;
 
+/**
+ * One progress photo. Pose, scene and lighting are PhotoLabel keys; pose is null until the photo is sorted
+ * (bulk uploads arrive in any order and Claude sorts them).
+ */
 class ProgressPhoto extends Model
 {
-    public const POSES = [
-        'front' => 'Front relaxed', 'side' => 'Side relaxed', 'back' => 'Back relaxed',
-        'front_flexed' => 'Front flexed', 'side_flexed' => 'Side flexed', 'back_flexed' => 'Back flexed', 'other' => 'Other',
-    ];
-
     protected $guarded = [];
 
     protected function casts(): array
     {
-        return ['date' => \App\Casts\DateOnly::class, 'weight' => 'float'];
+        return ['date' => DateOnly::class, 'weight' => 'float'];
     }
 
     public function url(): string
@@ -29,9 +29,36 @@ class ProgressPhoto extends Model
         return route('media.photo', ['photo' => $this->id, 'size' => 'thumb', 'v' => $this->updated_at?->timestamp]);
     }
 
+    public function isSorted(): bool
+    {
+        return $this->pose !== null;
+    }
+
     public function poseLabel(): string
     {
-        return self::POSES[$this->pose] ?? ucfirst($this->pose);
+        return $this->pose === null ? 'Unsorted' : (PhotoLabel::names('pose')[$this->pose] ?? ucfirst(str_replace('_', ' ', $this->pose)));
+    }
+
+    /** Scene + lighting together, e.g. "bathroom|evening_downlight". Null unless both are known. */
+    public function setupKey(): ?string
+    {
+        return $this->scene && $this->lighting ? $this->scene.'|'.$this->lighting : null;
+    }
+
+    public function setupLabel(): ?string
+    {
+        $parts = array_filter([
+            $this->scene ? (PhotoLabel::names('scene')[$this->scene] ?? $this->scene) : null,
+            $this->lighting ? (PhotoLabel::names('lighting')[$this->lighting] ?? $this->lighting) : null,
+        ]);
+
+        return $parts ? implode(' · ', $parts) : null;
+    }
+
+    /** Pose plus scene and lighting, for captions shown to people and to Claude. */
+    public function describe(): string
+    {
+        return implode(' · ', array_filter([$this->poseLabel(), $this->setupLabel()]));
     }
 
     public function absolutePath(bool $thumb = false): string

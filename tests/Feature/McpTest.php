@@ -2,6 +2,9 @@
 
 namespace Tests\Feature;
 
+use App\Mcp\Prompts\NoGymWorkout;
+use App\Mcp\Prompts\SortPhotos;
+use App\Mcp\Prompts\WeeklyCheckin;
 use App\Mcp\Servers\TrainerServer;
 use App\Mcp\Tools;
 use App\Models\CoachNote;
@@ -9,6 +12,8 @@ use App\Models\Gym;
 use App\Models\NutritionTarget;
 use App\Models\PlannedWorkout;
 use App\Models\ProgressPhoto;
+use App\Services\ImageService;
+use App\Services\ProgramService;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 
@@ -63,7 +68,7 @@ class McpTest extends PtTestCase
         $this->assertSame(1, CoachNote::where('title', 'like', 'Changed%')->count());
 
         // Regeneration keeps Claude's day.
-        app(\App\Services\ProgramService::class)->generate(1, 7);
+        app(ProgramService::class)->generate(1, 7);
         $this->assertSame('Home dumbbell upper', $w->fresh()->title);
 
         $this->actingAs($this->user)->get('/today')->assertSee('Home dumbbell upper')->assertSee('Built by Claude');
@@ -108,18 +113,47 @@ class McpTest extends PtTestCase
     {
         Storage::fake('local');
         $file = UploadedFile::fake()->image('front.jpg', 1200, 1600);
-        $stored = app(\App\Services\ImageService::class)->store($file, 'progress/2026-12-01');
+        $stored = app(ImageService::class)->store($file, 'progress/2026-12-01');
         $p = ProgressPhoto::create($stored + ['date' => '2026-12-01', 'pose' => 'front', 'weight' => 73.2]);
 
-        TrainerServer::tool(Tools\GetProgressPhotos::class, ['date' => 'latest'])->assertOk()->assertSee('Front relaxed');
+        TrainerServer::tool(Tools\GetProgressPhotos::class, ['date' => 'latest'])->assertOk()->assertSee('pose: front');
         TrainerServer::tool(Tools\SavePhotoAnalysis::class, ['date' => '2026-12-01', 'photo_ids' => [$p->id], 'summary' => 'Baseline set.', 'overall_score' => 62,
             'regions' => [['region' => 'shoulders', 'score' => 6, 'change' => 'no baseline', 'notes' => 'Side delts lag']], 'actions' => ['Add 2 lateral-raise sets']])->assertOk();
         $this->actingAs($this->user)->get('/photos')->assertOk()->assertSee('Baseline set.')->assertSee('62/100');
     }
 
+    public function test_claude_sorts_unsorted_photos_with_its_own_labels(): void
+    {
+        Storage::fake('local');
+        $stored = app(ImageService::class)->store(UploadedFile::fake()->image('a.jpg', 900, 1200), 'progress/2026-12-01');
+        $a = ProgressPhoto::create($stored + ['date' => '2026-12-01']);
+        $b = ProgressPhoto::create($stored + ['date' => '2026-12-01']);
+
+        TrainerServer::tool(Tools\GetProgressPhotos::class, ['unsorted' => true])->assertOk()->assertSee("Photo {$a->id}")->assertSee('pose: UNSORTED');
+
+        // Unknown labels are rejected for the whole batch.
+        TrainerServer::tool(Tools\SortProgressPhotos::class, ['photos' => [['id' => $a->id, 'pose' => 'front'], ['id' => $b->id, 'scene' => 'bathroom_mirror']]])
+            ->assertHasErrors(["Unknown scene 'bathroom_mirror'"]);
+        $this->assertNull($a->fresh()->pose);
+
+        TrainerServer::tool(Tools\UpsertPhotoLabel::class, ['kind' => 'scene', 'name' => 'Bathroom mirror', 'description' => 'White tiles, mirror selfie'])->assertOk()->assertSee('"key": "bathroom_mirror"');
+        TrainerServer::tool(Tools\UpsertPhotoLabel::class, ['kind' => 'lighting', 'key' => 'evening_downlight', 'name' => 'Evening downlight'])->assertOk();
+        TrainerServer::tool(Tools\UpsertPhotoLabel::class, ['kind' => 'pose', 'name' => 'Lat spread'])->assertOk();
+
+        TrainerServer::tool(Tools\SortProgressPhotos::class, ['photos' => [
+            ['id' => $a->id, 'pose' => 'front', 'scene' => 'bathroom_mirror', 'lighting' => 'evening_downlight'],
+            ['id' => $b->id, 'pose' => 'lat_spread', 'scene' => 'bathroom_mirror', 'lighting' => 'evening_downlight', 'notes' => 'Pumped'],
+        ]])->assertOk()->assertSee('"still_unsorted": 0');
+
+        $this->assertSame(['lat_spread', 'bathroom_mirror', 'evening_downlight', 'Pumped'], [$b->fresh()->pose, $b->fresh()->scene, $b->fresh()->lighting, $b->fresh()->notes]);
+        TrainerServer::tool(Tools\ListProgressPhotos::class)->assertOk()->assertSee('"unsorted": 0')->assertSee('Bathroom mirror · Evening downlight');
+        $this->actingAs($this->user)->get('/photos')->assertOk()->assertSee('Lat spread');
+    }
+
     public function test_prompts(): void
     {
-        TrainerServer::prompt(\App\Mcp\Prompts\WeeklyCheckin::class)->assertOk()->assertSee('weekly check-in');
-        TrainerServer::prompt(\App\Mcp\Prompts\NoGymWorkout::class, ['equipment' => 'bands'])->assertOk()->assertSee('bands');
+        TrainerServer::prompt(WeeklyCheckin::class)->assertOk()->assertSee('weekly check-in');
+        TrainerServer::prompt(NoGymWorkout::class, ['equipment' => 'bands'])->assertOk()->assertSee('bands');
+        TrainerServer::prompt(SortPhotos::class)->assertOk()->assertSee('sort_progress_photos');
     }
 }
