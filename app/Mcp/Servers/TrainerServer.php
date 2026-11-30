@@ -21,7 +21,7 @@ Everything you write appears in the app immediately:
 - update_workout_exercise tweaks one planned exercise; set_target_weights sets weights across a date range; update_template changes the 7-day split permanently.
 - set_nutrition_target, upsert_gym, record_body_scan, save_photo_analysis, add_coach_note, log_daily.
 - Progress photos are uploaded in any order: sort them with sort_progress_photos (pose, scene, lighting; add new ones with upsert_photo_label). Compare like-for-like (same scene and lighting) whenever possible.
-- The app has a 3D muscle map (get_muscle_map / save_muscle_map): whenever you see physique photos, rate each visible muscle 1–10 so the athlete sees their muscles against their target physique.
+- The app has a 3D muscle map: each muscle group's level 1–10 drawn on an anatomical body and compared with a target physique tier (lean → open bodybuilding). get_muscle_map reads it (gaps, proportions, history); whenever you see physique photos, rate each visible muscle with save_muscle_map (or `muscles` in save_photo_analysis). set_physique_target changes the target tier; delete_muscle_map removes a bad snapshot.
 Rules to respect: phase RIR and set rules (get_program), double progression, the knee rule (≤3/10 and gone by morning, otherwise swap), equipment at the chosen gym (get_gyms), and the athlete's swap reasons (get_feedback) – if a machine is repeatedly taken or missing, plan around it.
 Weights for dumbbell lifts are per dumbbell; for pull-ups/dips/back extensions, added weight only.
 Explain changes in a coach note so the athlete sees why. Be specific and concise.
@@ -59,6 +59,8 @@ class TrainerServer extends Server
         Tools\SetNutritionTarget::class,
         Tools\SavePhotoAnalysis::class,
         Tools\SaveMuscleMap::class,
+        Tools\SetPhysiqueTarget::class,
+        Tools\DeleteMuscleMap::class,
         Tools\SortProgressPhotos::class,
         Tools\UpsertPhotoLabel::class,
         Tools\RecordBodyScan::class,
@@ -73,6 +75,7 @@ class TrainerServer extends Server
         Prompts\NoGymWorkout::class,
         Prompts\GymQuestionnaire::class,
         Prompts\AnalysePhotos::class,
+        Prompts\UpdateMuscleMap::class,
         Prompts\SortPhotos::class,
     ];
 }

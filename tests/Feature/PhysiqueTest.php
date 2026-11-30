@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Livewire\Physique as PhysiquePage;
+use App\Mcp\Prompts\UpdateMuscleMap;
 use App\Mcp\Servers\TrainerServer;
 use App\Mcp\Tools;
 use App\Models\MuscleMap;
@@ -78,6 +79,34 @@ class PhysiqueTest extends PtTestCase
         $map = MuscleMap::first();
         $this->assertSame(PhotoAnalysis::first()->id, $map->photo_analysis_id);
         $this->assertEqualsCanonicalizing(['chest', 'abs'], $map->rated);
+    }
+
+    public function test_claude_manages_target_history_and_snapshots_over_mcp(): void
+    {
+        TrainerServer::tool(Tools\SetPhysiqueTarget::class, ['tier' => 'classic'])->assertOk()->assertSee('overall_pct_of_target');
+        $this->assertSame('classic', app(PhysiqueService::class)->target());
+        TrainerServer::tool(Tools\SetPhysiqueTarget::class, ['tier' => 'hulk'])->assertHasErrors();
+
+        $physique = app(PhysiqueService::class);
+        $first = $physique->save(['side_delts' => 4, 'quads' => 5], ['date' => '2026-12-01']);
+        $physique->save(['side_delts' => 4.8], ['date' => '2026-12-15']);
+        $bad = $physique->save(['side_delts' => 9], ['date' => '2026-12-16']);
+
+        $history = $physique->history();
+        $this->assertCount(3, $history['snapshots']);
+        $this->assertEquals(5.0, $history['change_since_first']['side_delts']);
+        $this->assertArrayNotHasKey('quads', $history['change_since_first']);
+
+        // A past snapshot, with history as it was then.
+        TrainerServer::tool(Tools\GetMuscleMap::class, ['snapshot_id' => $first->id])->assertOk()->assertSee('"date": "2026-12-01"', false);
+        TrainerServer::tool(Tools\GetMuscleMap::class, ['snapshot_id' => 999])->assertHasErrors(['No muscle map snapshot']);
+
+        TrainerServer::tool(Tools\DeleteMuscleMap::class, ['id' => $bad->id])->assertOk()->assertSee('2026-12-15');
+        $this->assertEquals(4.8, $physique->current()['levels']['side_delts']);
+        $this->assertEquals(0.8, $physique->history()['change_since_previous']['side_delts']);
+
+        TrainerServer::tool(Tools\GetOverview::class)->assertOk()->assertSee('muscle_map')->assertSee('Classic Physique');
+        TrainerServer::prompt(UpdateMuscleMap::class)->assertOk()->assertSee('save_muscle_map');
     }
 
     public function test_comparison_against_a_tier(): void

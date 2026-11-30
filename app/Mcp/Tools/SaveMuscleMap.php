@@ -10,7 +10,7 @@ use Laravel\Mcp\Request;
 use Laravel\Mcp\Response;
 use Laravel\Mcp\Server\Attributes\Description;
 
-#[Description('Update the 3D muscle map from photos (progress photos, gym photos shared in chat, or the athlete\'s description). Rate each VISIBLE muscle on the 1–10 scale: 1 untrained, 3 recreational, 5 athletic (years of training), 7 Men\'s Physique competitor, 8 Classic Physique / near natural limit, 10 open bodybuilder. Muscles you leave out keep their previous level. Optionally set the target tier.')]
+#[Description('Update the 3D muscle map from photos (progress photos, gym photos shared in chat, or the athlete\'s description). Rate each VISIBLE muscle on the 1–10 scale: 1 untrained, 3 recreational, 5 athletic (years of training), 7 Men\'s Physique competitor, 8 Classic Physique / near natural limit, 10 open bodybuilder. Muscles you leave out keep their previous level. Each save is a new snapshot (history in get_muscle_map). Optionally set the target tier. Returns the updated gaps.')]
 class SaveMuscleMap extends BaseTool
 {
     protected string $name = 'save_muscle_map';
@@ -45,6 +45,6 @@ class SaveMuscleMap extends BaseTool
             $physique->setTarget($request->get('target'));
         }
 
-        return $this->json(['saved' => true, 'id' => $map->id, 'rated' => $map->rated, 'url' => route('physique')] + $physique->report());
+        return $this->json(['saved' => true, 'id' => $map->id, 'rated' => $map->rated] + $physique->report());
     }
 }

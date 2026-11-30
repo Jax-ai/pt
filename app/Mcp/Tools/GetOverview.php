@@ -9,6 +9,7 @@ use App\Models\PhotoAnalysis;
 use App\Models\ProgressPhoto;
 use App\Models\StrengthTest;
 use App\Models\WorkoutSession;
+use App\Services\PhysiqueService;
 use App\Services\StatsService;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Laravel\Mcp\Request;
@@ -16,7 +17,7 @@ use Laravel\Mcp\Response;
 use Laravel\Mcp\Server\Attributes\Description;
 use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
 
-#[Description('Start here. Snapshot of the athlete and the 100-day program: today\'s day/phase, today\'s and the next 6 days\' plans, weight trend and calorie advice, nutrition target, latest scan vs Day-100 targets, recent sessions, strength board, warnings, gyms, and recent coach notes.')]
+#[Description('Start here. Snapshot of the athlete and the 100-day program: today\'s day/phase, today\'s and the next 6 days\' plans, weight trend and calorie advice, nutrition target, latest scan vs Day-100 targets, 3D muscle map vs target physique, recent sessions, strength board, warnings, gyms, and recent coach notes.')]
 #[IsReadOnly]
 class GetOverview extends BaseTool
 {
@@ -60,6 +61,7 @@ class GetOverview extends BaseTool
             'gyms' => Gym::orderByDesc('last_used_at')->get(['id', 'name', 'kind'])->map(fn ($g) => $g->only(['id', 'name', 'kind'])),
             'photos' => ['last_date' => ProgressPhoto::max('date'), 'count' => ProgressPhoto::count(), 'unsorted' => ProgressPhoto::whereNull('pose')->count(), 'last_analysis' => PhotoAnalysis::max('date')],
             'scans' => BodyScan::count(),
+            'muscle_map' => app(PhysiqueService::class)->summary(),
             'coach_notes' => CoachNote::orderByDesc('date')->orderByDesc('id')->limit(3)->get(['id', 'date', 'type', 'title']),
         ]);
     }

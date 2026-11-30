@@ -8,6 +8,7 @@ use App\Models\MuscleMap;
 use App\Models\User;
 use App\Support\Physique;
 use Carbon\CarbonInterface;
+use Illuminate\Support\Collection;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -151,13 +152,15 @@ class PhysiqueService
         ];
     }
 
-    /** Compact report for Claude (MCP). */
-    public function report(?string $tier = null): array
+    /**
+     * Full report for Claude (MCP): levels vs a tier, gaps, exercises, history and change over time.
+     * Pass a snapshot to see a past muscle map instead of the latest.
+     */
+    public function report(?string $tier = null, ?MuscleMap $snapshot = null): array
     {
         $tier ??= $this->target();
-        $me = $this->current();
-        $cmp = Physique::compare($me['levels'], Physique::tier($tier)['levels']);
-        $rows = collect($cmp)->map(fn ($c, $k) => ['muscle' => $k, 'label' => Physique::MUSCLES[$k]['label']] + $c + array_filter(['notes' => $me['notes'][$k] ?? null]));
+        $me = $snapshot ? $this->present($snapshot) : $this->current();
+        $rows = $this->rows($me, $tier);
 
         return [
             'scale' => Physique::SCALE,
@@ -165,10 +168,72 @@ class PhysiqueService
             'muscle_keys' => array_keys(Physique::MUSCLES),
             'tiers' => collect(Physique::TIERS)->map(fn ($t) => ['label' => $t['label'], 'description' => $t['description'], 'levels' => $t['levels']])->all(),
             'target_tier' => $tier,
-            'current' => collect($me)->only(['date', 'source_label', 'estimated', 'summary', 'rated'])->all(),
+            'saved_target_tier' => $this->target(),
+            'current' => collect($me)->only(['id', 'date', 'source_label', 'estimated', 'summary', 'rated'])->all(),
+            'overall_pct_of_target' => $this->overallPct($rows),
             'muscles' => $rows->values()->all(),
             'biggest_gaps' => $rows->sortBy('size_pct')->take(5)->pluck('label')->values()->all(),
             'lagging_proportions' => $rows->filter(fn ($r) => $r['balance_pct'] < 95)->sortBy('balance_pct')->pluck('label')->values()->all(),
+            'history' => $this->history($me['id']),
+            'page' => route('physique'),
         ];
+    }
+
+    /** Short summary for get_overview. */
+    public function summary(): array
+    {
+        $tier = $this->target();
+        $me = $this->current();
+        $rows = $this->rows($me, $tier);
+
+        return [
+            'target_tier' => Physique::tier($tier)['label'],
+            'overall_pct_of_target' => $this->overallPct($rows),
+            'biggest_gaps' => $rows->sortBy('size_pct')->take(3)->map(fn ($r) => "{$r['label']} {$r['size_pct']}%")->values()->all(),
+            'last_update' => $me['estimated'] ? 'never rated – whole-body estimate from scan FFMI; rate muscles with save_muscle_map' : "{$me['date']} ({$me['source_label']})",
+        ];
+    }
+
+    /** Snapshots (newest first) and how each muscle's level changed since the first and the previous snapshot. */
+    public function history(?int $upTo = null): array
+    {
+        $maps = MuscleMap::orderBy('date')->orderBy('id')->get();
+        // Viewing a past snapshot: history as it was then.
+        if ($upTo && ($index = $maps->search(fn ($m) => $m->id === $upTo)) !== false) {
+            $maps = $maps->slice(0, $index + 1)->values();
+        }
+        $latest = $maps->last();
+        $delta = fn (?MuscleMap $from) => $from && $latest && $from->id !== $latest->id
+            ? collect($latest->levels())->map(fn ($l, $k) => round($l - ($from->levels()[$k] ?? $l), 1))->filter(fn ($d) => $d != 0)->all()
+            : [];
+
+        return [
+            'snapshots' => $maps->reverse()->take(20)->map(fn ($m) => [
+                'id' => $m->id, 'date' => $m->date->toDateString(), 'source' => $m->sourceLabel(), 'rated' => $m->rated, 'summary' => $m->summary,
+            ])->values()->all(),
+            'change_since_first' => $delta($maps->first()),
+            'change_since_previous' => $delta($maps->count() > 1 ? $maps[$maps->count() - 2] : null),
+        ];
+    }
+
+    public function delete(int $id): void
+    {
+        MuscleMap::findOrFail($id)->delete();
+    }
+
+    /** @return Collection<string, array<string, mixed>> */
+    private function rows(array $me, string $tier): Collection
+    {
+        $cmp = Physique::compare($me['levels'], Physique::tier($tier)['levels']);
+
+        return collect($cmp)->map(fn ($c, $k) => ['muscle' => $k, 'label' => Physique::MUSCLES[$k]['label']] + $c
+            + array_filter(['notes' => $me['notes'][$k] ?? null])
+            + ['exercises' => Physique::MUSCLES[$k]['exercises']]);
+    }
+
+    /** Same as the page: average size vs target, each muscle capped at 115%. */
+    private function overallPct(Collection $rows): int
+    {
+        return (int) round($rows->avg(fn ($r) => min($r['size_pct'], 115)));
     }
 }
