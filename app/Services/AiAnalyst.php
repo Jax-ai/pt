@@ -6,6 +6,7 @@ use Anthropic\Client;
 use App\Models\BodyScan;
 use App\Models\PhotoAnalysis;
 use App\Models\ProgressPhoto;
+use App\Support\Physique;
 use Illuminate\Support\Collection;
 use RuntimeException;
 
@@ -15,7 +16,7 @@ use RuntimeException;
  */
 class AiAnalyst
 {
-    public function __construct(private ImageService $images) {}
+    public function __construct(private ImageService $images, private PhysiqueService $physique) {}
 
     public function enabled(): bool
     {
@@ -96,7 +97,10 @@ class AiAnalyst
         do not read a lighting change as a physique change. Compare with the baseline when it is provided.
         Score each visible region 1–10 for development relative to a competitive natural physique athlete.
         Recommendations should be concrete changes to training or nutrition within the program's rules.
+        Also rate every muscle group for the 3D muscle map on this 1–10 scale (decimals allowed):
         TXT;
+        $system .= "\n".collect(Physique::SCALE)->map(fn ($label, $n) => "{$n} = {$label}")->implode("\n")
+            ."\nSet visible=false for muscles you cannot judge from these photos.";
 
         $region = ['type' => 'object', 'additionalProperties' => false, 'required' => ['region', 'score', 'change', 'notes'], 'properties' => [
             'region' => ['type' => 'string', 'description' => 'shoulders, chest, arms, back, core, legs, glutes'],
@@ -104,13 +108,20 @@ class AiAnalyst
             'change' => ['type' => 'string', 'enum' => ['improved', 'same', 'regressed', 'no baseline', 'not visible']],
             'notes' => ['type' => 'string'],
         ]];
+        $muscle = ['type' => 'object', 'additionalProperties' => false, 'required' => ['muscle', 'visible', 'level', 'notes'], 'properties' => [
+            'muscle' => ['type' => 'string', 'enum' => array_keys(Physique::MUSCLES)],
+            'visible' => ['type' => 'boolean'],
+            'level' => ['type' => 'number', 'description' => '1–10 development scale'],
+            'notes' => ['type' => 'string'],
+        ]];
         $schema = ['type' => 'object', 'additionalProperties' => false,
-            'required' => ['summary', 'overall_score', 'body_fat_low', 'body_fat_high', 'regions', 'symmetry', 'posture', 'conditions', 'comparison', 'strengths', 'focus_areas', 'recommendations'],
+            'required' => ['summary', 'overall_score', 'body_fat_low', 'body_fat_high', 'regions', 'muscles', 'symmetry', 'posture', 'conditions', 'comparison', 'strengths', 'focus_areas', 'recommendations'],
             'properties' => [
                 'summary' => ['type' => 'string', 'description' => '3–5 sentence overview'],
                 'overall_score' => ['type' => 'integer', 'description' => 'Overall physique development 1–100'],
                 'body_fat_low' => ['type' => 'number'], 'body_fat_high' => ['type' => 'number'],
                 'regions' => ['type' => 'array', 'items' => $region],
+                'muscles' => ['type' => 'array', 'items' => $muscle],
                 'symmetry' => ['type' => 'string'], 'posture' => ['type' => 'string'],
                 'conditions' => ['type' => 'string', 'description' => 'Lighting/pose/distance consistency and how it affects comparison'],
                 'comparison' => ['type' => 'string', 'description' => 'What changed versus the baseline, or "No baseline yet"'],
@@ -121,7 +132,7 @@ class AiAnalyst
 
         $r = $this->ask($system, $content, $schema);
 
-        return PhotoAnalysis::create([
+        $analysis = PhotoAnalysis::create([
             'date' => $photos->first()->date, 'photo_ids' => $photos->pluck('id')->merge($baseline->pluck('id'))->values()->all(),
             'compared_to' => $baseline->first()?->date, 'source' => 'app', 'model' => $r['_model'] ?? null,
             'summary' => $r['summary'], 'scores' => ['overall' => $r['overall_score']], 'regions' => $r['regions'],
@@ -129,6 +140,26 @@ class AiAnalyst
             'body_fat_low' => $r['body_fat_low'], 'body_fat_high' => $r['body_fat_high'],
             'raw' => ['symmetry' => $r['symmetry'], 'posture' => $r['posture'], 'conditions' => $r['conditions'], 'comparison' => $r['comparison']],
         ]);
+
+        $this->updateMuscleMap($analysis, $r['muscles'] ?? []);
+
+        return $analysis;
+    }
+
+    /** Feed the per-muscle ratings into the 3D muscle map (a failure here never loses the photo analysis). */
+    private function updateMuscleMap(PhotoAnalysis $analysis, array $muscles): void
+    {
+        if (! collect($muscles)->contains('visible', true)) {
+            return;
+        }
+        try {
+            $this->physique->save($muscles, [
+                'date' => $analysis->date, 'source' => 'app', 'model' => $analysis->model,
+                'photo_analysis_id' => $analysis->id, 'photo_ids' => $analysis->photo_ids, 'summary' => $analysis->summary,
+            ]);
+        } catch (\Throwable $e) {
+            report($e);
+        }
     }
 
     /** Read the numbers off Technogym / Mywellness body-scan screenshots. */

@@ -6,6 +6,7 @@
             ['strength-test', 'Strength test', 'Rep-max test that sets your weights', 'trophy'],
             ['exercises', 'Exercise library', 'Demonstrations, cues and swaps', 'book'],
             ['program', '100-day calendar', 'Phases and every planned day', 'calendar'],
+            ['physique', 'Muscle map', '3D body: your muscles vs your target physique', 'body'],
             ['photos', 'Progress pics', 'Photos, measurements, AI analysis', 'camera'],
             ['scans', 'Body scans', 'Technogym scans and trends', 'scan'],
             ['history', 'Workout history', 'Every session you\'ve logged', 'history'],

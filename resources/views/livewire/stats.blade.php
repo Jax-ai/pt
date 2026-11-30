@@ -4,6 +4,7 @@
         <div><p class="eyebrow">Everything you've logged</p><h1 class="mt-1 font-display text-4xl tracking-tight sm:text-5xl">Progress</h1></div>
     </header>
     <div class="-mx-1 flex gap-2 overflow-x-auto px-1 no-scrollbar">
+        <a href="{{ route('physique') }}" wire:navigate class="chip h-9 shrink-0 px-3.5"><x-icon name="body" class="size-4" /> Muscle map</a>
         <a href="{{ route('photos') }}" wire:navigate class="chip h-9 shrink-0 px-3.5"><x-icon name="camera" class="size-4" /> Progress pics</a>
         <a href="{{ route('scans') }}" wire:navigate class="chip h-9 shrink-0 px-3.5"><x-icon name="scan" class="size-4" /> Body scans</a>
         <a href="{{ route('history') }}" wire:navigate class="chip h-9 shrink-0 px-3.5"><x-icon name="history" class="size-4" /> Workout history</a>

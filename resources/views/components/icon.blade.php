@@ -47,6 +47,8 @@ $paths = [
     'pause' => '<path d="M8 5v14M16 5v14"/>',
     'phone' => '<rect x="6.5" y="2.5" width="11" height="19" rx="2.5"/><path d="M11 18.5h2"/>',
     'monitor' => '<rect x="2.5" y="4" width="19" height="13" rx="2"/><path d="M8 21h8M12 17v4"/>',
+    'body' => '<circle cx="12" cy="4.5" r="2"/><path d="M5 8.5l7 1.5 7-1.5M12 10v5M8.5 21 12 15l3.5 6"/>',
+    'rotate' => '<path d="M20 12a8 8 0 1 1-2.3-5.6M20 4v5h-5"/>',
     'note' => '<path d="M5 4h14v12l-4 4H5zM15 20v-4h4M9 9h6M9 13h4"/>',
 ];
     // Always give the icon a size: a colour-only class must never let the SVG stretch to fill its container.

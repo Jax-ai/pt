@@ -24,6 +24,7 @@ Route::middleware('auth')->group(function () {
     Route::livewire('/exercises/{slug}', Livewire\ExerciseShow::class)->name('exercises.show');
     Route::livewire('/photos', Livewire\ProgressPhotos::class)->name('photos');
     Route::livewire('/scans', Livewire\BodyScans::class)->name('scans');
+    Route::livewire('/physique', Livewire\Physique::class)->name('physique');
     Route::livewire('/progress', Livewire\Stats::class)->name('progress');
     Route::livewire('/program', Livewire\Program::class)->name('program');
     Route::livewire('/gyms', Livewire\Gyms::class)->name('gyms');

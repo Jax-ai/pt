@@ -27,7 +27,7 @@
             ['route' => 'dashboard', 'label' => 'Home', 'icon' => 'home', 'match' => ['dashboard']],
             ['route' => 'today', 'label' => 'Today', 'icon' => 'calendar', 'match' => ['today', 'program']],
             ['route' => 'train', 'label' => 'Train', 'icon' => 'dumbbell', 'match' => ['train', 'strength-test']],
-            ['route' => 'progress', 'label' => 'Progress', 'icon' => 'chart', 'match' => ['progress', 'photos', 'scans', 'history', 'history.show']],
+            ['route' => 'progress', 'label' => 'Progress', 'icon' => 'chart', 'match' => ['progress', 'photos', 'scans', 'physique', 'history', 'history.show']],
             ['route' => 'more', 'label' => 'More', 'icon' => 'grid', 'match' => ['more', 'exercises', 'exercises.show', 'gyms', 'log', 'settings']],
         ];
         $activeSession = \App\Models\WorkoutSession::where('status', 'active')->exists();
@@ -48,7 +48,7 @@
                 </a>
             @endforeach
             <div class="my-3 divider"></div>
-            @foreach ([['photos','Progress pics','camera'],['scans','Body scans','scan'],['strength-test','Strength test','trophy'],['exercises','Exercise library','book'],['gyms','Gyms','pin'],['log','Daily log','note'],['settings','Settings & Claude','cog']] as [$r,$l,$i])
+            @foreach ([['physique','Muscle map','body'],['photos','Progress pics','camera'],['scans','Body scans','scan'],['strength-test','Strength test','trophy'],['exercises','Exercise library','book'],['gyms','Gyms','pin'],['log','Daily log','note'],['settings','Settings & Claude','cog']] as [$r,$l,$i])
                 <a href="{{ route($r) }}" wire:navigate class="flex items-center gap-3 rounded-xl px-3 py-2 text-sm {{ request()->routeIs($r) ? 'bg-raise text-fg' : 'text-mute hover:text-fg' }}"><x-icon :name="$i" class="size-4" /> {{ $l }}</a>
             @endforeach
         </nav>

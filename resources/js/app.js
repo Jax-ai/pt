@@ -1,4 +1,5 @@
 import Chart from 'chart.js/auto';
+import physiqueViewer from './physique/viewer.js';
 
 window.Chart = Chart;
 Chart.defaults.font.family = 'Montserrat, ui-sans-serif, system-ui';
@@ -80,6 +81,8 @@ document.addEventListener('visibilitychange', async () => {
 /* ── Timers computed from server timestamps (survive lock screens and reloads) ─ */
 window.ptClock = { offset: 0 }; // server − client ms
 document.addEventListener('alpine:init', () => {
+    Alpine.data('physiqueViewer', physiqueViewer);
+
     Alpine.data('elapsed', (startIso) => ({
         start: startIso ? Date.parse(startIso) : null, now: Date.now(), t: null,
         init() { this.t = setInterval(() => this.now = Date.now() + window.ptClock.offset, 1000); },

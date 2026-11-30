@@ -2,7 +2,7 @@
 <div class="space-y-5">
     <header class="flex items-end justify-between pt-2">
         <div><p class="eyebrow">Same light · same time · same poses</p><h1 class="mt-1 font-display text-4xl tracking-tight sm:text-5xl">Progress pics</h1></div>
-        <a href="{{ route('scans') }}" wire:navigate class="btn-quiet text-xs">Scans <x-icon name="chevron-right" class="size-4" /></a>
+        <div class="flex gap-1"><a href="{{ route('physique') }}" wire:navigate class="btn-quiet text-xs"><x-icon name="body" class="size-4" /> Muscle map</a><a href="{{ route('scans') }}" wire:navigate class="btn-quiet text-xs">Scans <x-icon name="chevron-right" class="size-4" /></a></div>
     </header>
 
     {{-- Capture --}}

@@ -3,12 +3,14 @@
 namespace App\Mcp\Tools;
 
 use App\Models\PhotoAnalysis;
+use App\Services\PhysiqueService;
+use App\Support\Physique;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Laravel\Mcp\Request;
 use Laravel\Mcp\Response;
 use Laravel\Mcp\Server\Attributes\Description;
 
-#[Description('Save your analysis of progress photos so it appears under that check-in in the app. Score each visible region 1–10 with change vs baseline. Use after get_progress_photos.')]
+#[Description('Save your analysis of progress photos so it appears under that check-in in the app. Score each visible region 1–10 with change vs baseline. Also pass `muscles` (1–10 per visible muscle group, see get_muscle_map for the scale) to update the 3D muscle map. Use after get_progress_photos.')]
 class SavePhotoAnalysis extends BaseTool
 {
     protected string $name = 'save_photo_analysis';
@@ -29,6 +31,11 @@ class SavePhotoAnalysis extends BaseTool
             'symmetry' => $schema->string(), 'posture' => $schema->string(), 'conditions' => $schema->string(), 'comparison' => $schema->string(),
             'strengths' => $schema->array()->items($schema->string()), 'focus_areas' => $schema->array()->items($schema->string()),
             'actions' => $schema->array()->items($schema->string())->description('Concrete training/nutrition changes'),
+            'muscles' => $schema->array()->items($schema->object([
+                'muscle' => $schema->string()->enum(array_keys(Physique::MUSCLES))->required(),
+                'level' => $schema->number()->description('1–10 development scale')->required(),
+                'notes' => $schema->string(),
+            ]))->description('Per-muscle ratings for the 3D muscle map – visible muscles only'),
         ];
     }
 
@@ -44,6 +51,11 @@ class SavePhotoAnalysis extends BaseTool
             'raw' => array_filter(['symmetry' => $request->get('symmetry'), 'posture' => $request->get('posture'), 'conditions' => $request->get('conditions'), 'comparison' => $request->get('comparison')]),
         ]);
 
-        return $this->json(['saved' => true, 'id' => $a->id]);
+        $map = $request->get('muscles') ? app(PhysiqueService::class)->save($request->get('muscles'), [
+            'date' => $a->date, 'source' => 'claude', 'model' => 'claude (mcp)', 'photo_analysis_id' => $a->id,
+            'photo_ids' => $a->photo_ids, 'summary' => $a->summary,
+        ]) : null;
+
+        return $this->json(['saved' => true, 'id' => $a->id, 'muscle_map' => $map ? ['id' => $map->id, 'rated' => $map->rated] : 'not updated – pass muscles to update the 3D muscle map']);
     }
 }
