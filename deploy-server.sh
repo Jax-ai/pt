@@ -6,16 +6,15 @@ set -euo pipefail
 cd "$(dirname "$0")"
 [ "$(id -u)" -eq 0 ] || { echo "Run with sudo"; exit 1; }
 
-www() { sudo -u www-data "$@"; }
-export npm_config_cache=/tmp/npm-cache-pt   # www-data's home (/var/www) isn't writable
+www() { sudo -u www-data "$@"; }   # www-data home (/var/www) is not writable, hence npm --cache
 
 chown -R www-data:www-data .
 www php artisan down --retry=15 || true
 trap 'www php artisan up' EXIT
 
 www composer install --no-dev --optimize-autoloader --no-interaction --quiet
-www npm ci --no-audit --no-fund --loglevel=error
-www npm run build
+www npm ci --cache /tmp/npm-cache-pt --no-audit --no-fund --loglevel=error
+www npm run build --cache /tmp/npm-cache-pt
 www php artisan migrate --force
 www php artisan db:seed --class=ExerciseSeeder --force
 www php artisan optimize:clear >/dev/null
