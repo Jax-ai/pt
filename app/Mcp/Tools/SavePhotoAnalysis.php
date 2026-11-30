@@ -6,6 +6,7 @@ use App\Models\PhotoAnalysis;
 use App\Services\PhysiqueService;
 use App\Support\Physique;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
+use Illuminate\Support\Facades\DB;
 use Laravel\Mcp\Request;
 use Laravel\Mcp\Response;
 use Laravel\Mcp\Server\Attributes\Description;
@@ -41,6 +42,15 @@ class SavePhotoAnalysis extends BaseTool
 
     protected function run(Request $request): Response
     {
+        $physique = app(PhysiqueService::class);
+        // Validate muscle ratings first, and save analysis + muscle map together, so a bad rating never leaves half a save.
+        $muscles = $request->get('muscles') ? $physique->normalise($request->get('muscles')) : [];
+
+        return DB::transaction(fn () => $this->store($request, $physique, $muscles));
+    }
+
+    private function store(Request $request, PhysiqueService $physique, array $muscles): Response
+    {
         $a = PhotoAnalysis::create([
             'date' => $this->date($request->get('date'))->toDateString(), 'photo_ids' => $request->get('photo_ids'),
             'compared_to' => $request->get('compared_to') ? $this->date($request->get('compared_to'))->toDateString() : null,
@@ -51,7 +61,7 @@ class SavePhotoAnalysis extends BaseTool
             'raw' => array_filter(['symmetry' => $request->get('symmetry'), 'posture' => $request->get('posture'), 'conditions' => $request->get('conditions'), 'comparison' => $request->get('comparison')]),
         ]);
 
-        $map = $request->get('muscles') ? app(PhysiqueService::class)->save($request->get('muscles'), [
+        $map = $muscles ? $physique->save($muscles, [
             'date' => $a->date, 'source' => 'claude', 'model' => 'claude (mcp)', 'photo_analysis_id' => $a->id,
             'photo_ids' => $a->photo_ids, 'summary' => $a->summary,
         ]) : null;

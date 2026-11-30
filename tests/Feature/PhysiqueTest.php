@@ -109,6 +109,28 @@ class PhysiqueTest extends PtTestCase
         TrainerServer::prompt(UpdateMuscleMap::class)->assertOk()->assertSee('save_muscle_map');
     }
 
+    public function test_array_arguments_sent_as_json_strings_are_accepted(): void
+    {
+        // The claude.ai client has sent array arguments as JSON strings.
+        TrainerServer::tool(Tools\SaveMuscleMap::class, ['muscles' => json_encode([['muscle' => 'chest', 'level' => 4.5]])])->assertOk();
+        $this->assertEquals(4.5, MuscleMap::latest('id')->first()->levels()['chest']);
+
+        TrainerServer::tool(Tools\SavePhotoAnalysis::class, [
+            'date' => '2026-12-01', 'summary' => 'Strings everywhere.',
+            'regions' => json_encode([['region' => 'shoulders', 'score' => 5, 'notes' => 'Narrow']]),
+            'muscles' => [json_encode(['muscle' => 'abs', 'level' => 6])],
+        ])->assertOk();
+        $this->assertSame('shoulders', PhotoAnalysis::first()->regions[0]['region']);
+        $this->assertEquals(6, MuscleMap::latest('id')->first()->levels()['abs']);
+    }
+
+    public function test_a_bad_muscle_rating_saves_nothing(): void
+    {
+        TrainerServer::tool(Tools\SavePhotoAnalysis::class, ['date' => '2026-12-01', 'summary' => 'x', 'muscles' => [['muscle' => 'wings', 'level' => 5]]])
+            ->assertHasErrors(['Unknown muscle: wings']);
+        $this->assertSame(0, PhotoAnalysis::count());
+    }
+
     public function test_comparison_against_a_tier(): void
     {
         $tier = Physique::tier('mens_physique')['levels'];

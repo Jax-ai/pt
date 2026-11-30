@@ -18,6 +18,8 @@ abstract class BaseTool extends Tool
     public function handle(Request $request): Response|ResponseFactory
     {
         try {
+            $request->merge($this->decodeJsonArguments($request));
+
             return $this->run($request);
         } catch (ValidationException $e) {
             return Response::error('Invalid input: '.collect($e->errors())->flatten()->implode(' '));
@@ -26,6 +28,36 @@ abstract class BaseTool extends Tool
 
             return Response::error($e->getMessage());
         }
+    }
+
+    /**
+     * Some MCP clients send array/object arguments as JSON strings ("[{...}]"). Decode those for parameters the schema
+     * declares as array or object (and object items inside arrays), so tools always receive real arrays.
+     *
+     * @return array<string, mixed>
+     */
+    private function decodeJsonArguments(Request $request): array
+    {
+        $decode = fn (mixed $value) => is_string($value) && is_array($decoded = json_decode($value, true)) ? $decoded : $value;
+        $fixed = [];
+        foreach ((array) ($this->toArray()['inputSchema']['properties'] ?? []) as $key => $definition) {
+            $definition = (array) $definition;
+            $types = (array) ($definition['type'] ?? []);
+            $value = $request->get($key);
+            if (! array_intersect($types, ['array', 'object']) || $value === null) {
+                continue;
+            }
+            $value = $decode($value);
+            $items = (array) ($definition['items'] ?? []);
+            if (is_array($value) && in_array('object', (array) ($items['type'] ?? []), true)) {
+                $value = array_map($decode, $value);
+            }
+            if ($value !== $request->get($key)) {
+                $fixed[$key] = $value;
+            }
+        }
+
+        return $fixed;
     }
 
     protected function json(mixed $data): Response
