@@ -16,7 +16,7 @@ class ProgressPhoto extends Model
 
     protected function casts(): array
     {
-        return ['date' => DateOnly::class, 'weight' => 'float', 'alignment' => 'array'];
+        return ['date' => DateOnly::class, 'weight' => 'float', 'alignment' => 'array', 'landmarks' => 'array'];
     }
 
     /**

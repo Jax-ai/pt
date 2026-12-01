@@ -12,11 +12,11 @@ use App\Services\AiAnalyst;
 use App\Services\ImageService;
 use App\Services\ProgramService;
 use App\Services\StatsService;
+use App\Support\PhotoAlignment;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
-use Livewire\Attributes\Renderless;
 use Livewire\Attributes\Title;
 use Livewire\Component;
 use Livewire\Features\SupportFileUploads\TemporaryUploadedFile;
@@ -146,7 +146,6 @@ class ProgressPhotos extends Component
      *
      * @param  array{x: float, y: float, scale: float, rotate: float}|null  $alignment
      */
-    #[Renderless]
     public function saveAlignment(int $id, ?array $alignment): void
     {
         if ($alignment !== null) {
@@ -162,6 +161,36 @@ class ProgressPhotos extends Component
         $photo = ProgressPhoto::findOrFail($id);
         $photo->timestamps = false;
         $photo->update(['alignment' => $alignment]);
+    }
+
+    /**
+     * Have Claude mark body landmarks on both photos of a comparison so they line up exactly. Photos that already have
+     * landmarks are only marked again when $redo is set. Hand alignments on the pair are cleared so the landmark fit
+     * shows; they can be fine-tuned again afterwards.
+     */
+    public function lineUp(int $aId, int $bId, bool $redo, AiAnalyst $ai): void
+    {
+        if (! $ai->enabled()) {
+            $this->dispatch('toast', message: 'Ask Claude to "line up my progress photos" – it marks the photos over MCP.', kind: 'error');
+
+            return;
+        }
+        try {
+            foreach (ProgressPhoto::whereIn('id', [$aId, $bId])->get() as $photo) {
+                $photo->timestamps = false;
+                if ($redo || $photo->landmarks === null) {
+                    $photo->landmarks = $ai->locateLandmarks($photo);
+                }
+                $photo->alignment = null;
+                $photo->save();
+            }
+        } catch (Throwable $e) {
+            report($e);
+            $this->dispatch('toast', message: 'Could not line the photos up: '.$e->getMessage(), kind: 'error');
+
+            return;
+        }
+        $this->dispatch('toast', message: 'Photos lined up');
     }
 
     public function delete(int $id): void
@@ -224,6 +253,8 @@ class ProgressPhotos extends Component
         $photos = ProgressPhoto::orderByDesc('date')->orderBy('id')->get();
         $byDate = $photos->groupBy(fn ($p) => $p->date->toDateString())->map(fn ($set) => $set->sortBy($order)->values());
         $compare = $this->compareMode === 'matched' ? $this->matchedComparison($photos, $poseNames) : $this->anyComparison($byDate, $poseNames);
+
+        $compare['placements'] = $compare['a'] && $compare['b'] ? app(PhotoAlignment::class)->forPair($compare['a'], $compare['b']) : null;
 
         return view('livewire.progress-photos', $compare + [
             'byDate' => $byDate,

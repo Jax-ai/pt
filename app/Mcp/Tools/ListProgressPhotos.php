@@ -28,6 +28,7 @@ class ListProgressPhotos extends BaseTool
 
         return $this->json([
             'unsorted' => $photos->whereNull('pose')->count(),
+            'without_landmarks' => $photos->whereNull('landmarks')->count(),
             'labels' => PhotoLabel::orderBy('kind')->orderBy('sort')->orderBy('name')->get()->groupBy('kind')
                 ->map(fn ($g) => $g->map(fn ($l) => $l->only(['key', 'name', 'description']))->values()),
             'setups' => $photos->filter(fn ($p) => $p->setupKey())->groupBy(fn ($p) => $p->setupKey())->map(fn ($g) => [

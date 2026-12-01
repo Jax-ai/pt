@@ -118,18 +118,25 @@
                     <select wire:model.live="compareB" class="field h-10 text-sm" aria-label="After">@foreach ($dates as $d)<option value="{{ $d }}">{{ \Carbon\Carbon::parse($d)->format('j M') }}</option>@endforeach</select>
                 </div>
                 @if ($a && $b)
-                    <div class="mx-auto mt-4 max-w-md" wire:key="cmp-{{ $a->id }}-{{ $b->id }}"
-                         x-data="photoCompare(@js(['id' => $a->id, 'alignment' => $a->frameAlignment()]), @js(['id' => $b->id, 'alignment' => $b->frameAlignment()]))">
-                        {{-- Both photos share one frame; each is placed by its saved alignment. Drag across the photo (or the slider) to compare. --}}
+                    @php
+                        $commonPoints = count(array_intersect_key($a->landmarks ?? [], $b->landmarks ?? [], \App\Support\PhotoAlignment::LANDMARKS));
+                        $needsLandmarks = $a->id !== $b->id && ($a->landmarks === null || $b->landmarks === null);
+                    @endphp
+                    <div class="mx-auto mt-4 max-w-md" wire:key="cmp-{{ $a->id }}-{{ $b->id }}-{{ md5(json_encode($placements)) }}"
+                         x-data="photoCompare(@js(['id' => $a->id] + $placements['a']), @js(['id' => $b->id] + $placements['b']), @js($aiEnabled && $needsLandmarks))">
+                        {{-- Both photos share one frame; each is placed so the bodies line up (AI landmarks, or a hand alignment). Drag across the photo (or the slider) to compare. --}}
                         <div x-ref="frame" tabindex="0" class="relative isolate aspect-[3/4] select-none overflow-hidden rounded-2xl bg-raise outline-none"
                              :class="editing ? 'cursor-move ring-2 ring-brand' : 'cursor-ew-resize'" :style="editing ? 'touch-action:none' : 'touch-action:pan-y'"
                              @pointerdown="down($event)" @pointermove="move($event)" @pointerup="up($event)" @pointercancel="up($event)" @wheel="wheel($event)"
                              @keydown.arrow-left.prevent="nudge(-1, 0)" @keydown.arrow-right.prevent="nudge(1, 0)" @keydown.arrow-up.prevent="nudge(0, -1)" @keydown.arrow-down.prevent="nudge(0, 1)">
-                            <div class="absolute inset-0 overflow-hidden" :style="editing ? '' : 'clip-path: inset(0 0 0 ' + pos + '%)'">
-                                <img src="{{ $b->url() }}" draggable="false" class="pointer-events-none absolute h-auto w-full max-w-none" :style="place('b') + (editing ? (view === 'diff' ? ';mix-blend-mode:difference' : ';opacity:' + ghost / 100) : '')" style="left:50%;top:50%;transform:translate(-50%,-50%)" alt="After">
+                            <div class="absolute inset-0 overflow-hidden" style="clip-path: inset(0 0 0 50%)" :style="editing ? '' : 'clip-path: inset(0 0 0 ' + pos + '%)'">
+                                <img src="{{ $b->url() }}" draggable="false" class="pointer-events-none absolute h-auto w-full max-w-none" style="{{ \App\Support\PhotoAlignment::css($placements['b']['placement']) }}" :style="place('b') + (editing ? (view === 'diff' ? ';mix-blend-mode:difference' : ';opacity:' + ghost / 100) : '')" alt="After">
                             </div>
-                            <div class="absolute inset-0 -z-10 overflow-hidden" :style="editing ? '' : 'clip-path: inset(0 ' + (100 - pos) + '% 0 0)'">
-                                <img src="{{ $a->url() }}" draggable="false" class="pointer-events-none absolute h-auto w-full max-w-none" :style="place('a')" style="left:50%;top:50%;transform:translate(-50%,-50%)" alt="Before">
+                            <div class="absolute inset-0 -z-10 overflow-hidden" style="clip-path: inset(0 50% 0 0)" :style="editing ? '' : 'clip-path: inset(0 ' + (100 - pos) + '% 0 0)'">
+                                <img src="{{ $a->url() }}" draggable="false" class="pointer-events-none absolute h-auto w-full max-w-none" style="{{ \App\Support\PhotoAlignment::css($placements['a']['placement']) }}" :style="place('a')" alt="Before">
+                            </div>
+                            <div x-show="lining" x-cloak class="pointer-events-none absolute inset-0 flex items-center justify-center bg-black/40">
+                                <span class="rounded-md bg-black/70 px-3 py-1.5 text-xs text-white">Lining the photos up…</span>
                             </div>
                             <template x-if="editing">
                                 <div class="pointer-events-none absolute inset-0">
@@ -139,7 +146,7 @@
                                     <div class="absolute inset-y-0 left-1/2 w-px bg-white/45"></div>
                                 </div>
                             </template>
-                            <div x-show="!editing" class="pointer-events-none absolute inset-y-0 w-0.5 -translate-x-1/2 bg-brand" :style="'left:' + pos + '%'"></div>
+                            <div x-show="!editing" class="pointer-events-none absolute inset-y-0 w-0.5 -translate-x-1/2 bg-brand" style="left:50%" :style="'left:' + pos + '%'"></div>
                             <span class="pointer-events-none absolute left-2 top-2 rounded-md px-2 py-0.5 text-xs" :class="editing && moving === 'a' ? 'bg-brand text-brand-ink' : 'bg-black/70 text-white'">{{ $a->date->format('j M') }}@if ($a->weight) · {{ Format::kg($a->weight) }} kg @endif</span>
                             <span class="pointer-events-none absolute right-2 top-2 rounded-md px-2 py-0.5 text-xs" :class="editing && moving === 'b' ? 'bg-brand text-brand-ink' : 'bg-black/70 text-white'">{{ $b->date->format('j M') }}@if ($b->weight) · {{ Format::kg($b->weight) }} kg @endif</span>
                             <input x-show="!editing" type="range" min="0" max="100" step="0.1" x-model.number="pos" @pointerdown.stop @pointermove.stop class="absolute inset-x-4 bottom-4 accent-brand" aria-label="Before and after">
@@ -147,8 +154,23 @@
 
                         @if ($a->id !== $b->id)
                             <div x-show="!editing" class="mt-2 flex items-center justify-between gap-3">
-                                <p class="text-xs text-mute" x-text="isAligned ? 'Photos aligned.' : 'Photos at different distances? Line them up first.'"></p>
-                                <button type="button" @click="start()" class="btn-ghost h-9 shrink-0 px-3 text-xs">Align photos</button>
+                                <p class="text-xs text-mute">
+                                    @if ($a->alignment || $b->alignment)
+                                        Lined up by hand.
+                                    @elseif ($commonPoints >= 2)
+                                        Lined up by AI on {{ $commonPoints }} body points.
+                                    @elseif ($needsLandmarks)
+                                        {!! $aiEnabled ? 'Not lined up yet.' : 'Not lined up yet. Ask Claude to <i>“line up my progress photos”</i>, or align them by hand.' !!}
+                                    @else
+                                        Not enough of the body shows in both photos to line them up automatically. Align them by hand.
+                                    @endif
+                                </p>
+                                <div class="flex shrink-0 gap-1.5">
+                                    @if ($aiEnabled)
+                                        <button type="button" @click="lineUp(true)" :disabled="lining" class="btn-ghost h-9 px-3 text-xs">Line up with AI</button>
+                                    @endif
+                                    <button type="button" @click="start()" class="btn-quiet h-9 px-3 text-xs">Adjust</button>
+                                </div>
                             </div>
                             <div x-show="editing" x-cloak class="mt-3 space-y-3">
                                 <p class="text-xs text-dim">Drag to move, pinch or scroll to zoom, twist with two fingers to rotate. Line up the shoulders, hips and feet using the grid.</p>
@@ -167,11 +189,11 @@
                                 <label class="flex items-center gap-3 text-xs text-mute"><span class="w-12">Zoom</span><input type="range" min="0.5" max="2" step="0.002" x-model.number="t[moving].scale" class="flex-1 accent-brand"><span class="w-10 text-right tabular-nums" x-text="Math.round(t[moving].scale * 100) + '%'"></span></label>
                                 <label class="flex items-center gap-3 text-xs text-mute"><span class="w-12">Rotate</span><input type="range" min="-15" max="15" step="0.1" x-model.number="t[moving].rotate" class="flex-1 accent-brand"><span class="w-10 text-right tabular-nums" x-text="t[moving].rotate.toFixed(1) + '°'"></span></label>
                                 <div class="flex gap-2">
-                                    <button type="button" @click="reset()" class="btn-quiet h-10 px-3 text-xs">Reset</button>
+                                    <button type="button" @click="reset()" class="btn-quiet h-10 px-3 text-xs" title="Back to the AI line-up">Reset</button>
                                     <button type="button" @click="cancel()" class="btn-ghost ml-auto h-10 px-4 text-xs">Cancel</button>
                                     <button type="button" @click="save()" :disabled="saving || !dirty" class="btn-primary h-10 px-4 text-xs">Save alignment</button>
                                 </div>
-                                <p class="text-xs text-mute">Saved per photo, so each photo only needs aligning once and then lines up in every comparison.</p>
+                                <p class="text-xs text-mute">Saved per photo and used in every comparison. Reset returns to the AI line-up.</p>
                             </div>
                         @endif
                     </div>

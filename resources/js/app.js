@@ -156,36 +156,43 @@ document.addEventListener('alpine:init', () => {
     }));
 
     /*
-     * Before/after slider with alignment. Each photo has its own placement in the frame ({x, y} move its centre as
-     * fractions of the frame, scale and rotate about its centre), saved per photo, so once a photo is aligned it lines
-     * up with every other aligned photo. Align mode overlays the two (ghost or difference) and moves one of them:
-     * drag to move, pinch or scroll to zoom, two fingers to rotate, arrow keys to nudge.
+     * Before/after slider. Each photo has a placement in the frame ({x, y} move its centre as fractions of the frame,
+     * scale and rotate about its centre). The server computes it from the body landmarks Claude marked (`auto`) unless
+     * a hand alignment is saved. With autoLineUp, Claude marks the landmarks as soon as the pair is shown.
+     * Adjust mode overlays the two (ghost or difference) and moves one: drag to move, pinch or scroll to zoom,
+     * two fingers to rotate, arrow keys to nudge.
      */
-    Alpine.data('photoCompare', (a, b) => ({
-        pos: 50, editing: false, moving: 'b', view: 'ghost', ghost: 50, saving: false,
+    Alpine.data('photoCompare', (a, b, autoLineUp = false) => ({
+        pos: 50, editing: false, moving: 'b', view: 'ghost', ghost: 50, saving: false, lining: false,
         ids: { a: a.id, b: b.id },
-        t: { a: { ...a.alignment }, b: { ...b.alignment } },
-        saved: { a: { ...a.alignment }, b: { ...b.alignment } },
+        auto: { a: { ...a.auto }, b: { ...b.auto } },
+        t: { a: { ...a.placement }, b: { ...b.placement } },
+        saved: { a: { ...a.placement }, b: { ...b.placement } },
         pointers: new Map(),
+
+        init() { if (autoLineUp) this.lineUp(false); },
+        async lineUp(redo) {
+            this.lining = true;
+            try { await this.$wire.lineUp(this.ids.a, this.ids.b, redo); } finally { this.lining = false; }
+        },
 
         place(which) {
             const t = this.t[which];
             return `left:calc(50% + ${t.x * 100}%);top:calc(50% + ${t.y * 100}%);transform:translate(-50%,-50%) rotate(${t.rotate}deg) scale(${t.scale})`;
         },
         get dirty() { return ['a', 'b'].some(k => JSON.stringify(this.t[k]) !== JSON.stringify(this.saved[k])); },
-        get isAligned() { return ['a', 'b'].some(k => { const s = this.saved[k]; return s.x || s.y || s.rotate || s.scale !== 1; }); },
 
         start() { this.editing = true; this.view = 'ghost'; this.ghost = 50; },
         cancel() { this.t = { a: { ...this.saved.a }, b: { ...this.saved.b } }; this.editing = false; this.pointers.clear(); },
-        reset() { this.t[this.moving] = { x: 0, y: 0, scale: 1, rotate: 0 }; },
+        reset() { this.t[this.moving] = { ...this.auto[this.moving] }; },
         async save() {
             this.saving = true;
             try {
                 for (const k of ['a', 'b']) {
                     if (JSON.stringify(this.t[k]) === JSON.stringify(this.saved[k])) continue;
                     const t = this.t[k];
-                    const isIdentity = !t.x && !t.y && !t.rotate && t.scale === 1;
-                    await this.$wire.saveAlignment(this.ids[k], isIdentity ? null : t);
+                    const isAuto = JSON.stringify(t) === JSON.stringify(this.auto[k]);
+                    await this.$wire.saveAlignment(this.ids[k], isAuto ? null : t);
                     this.saved[k] = { ...t };
                 }
                 this.editing = false;

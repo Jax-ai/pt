@@ -6,10 +6,10 @@ use App\Livewire\ProgressPhotos;
 use App\Models\PhotoLabel;
 use App\Models\ProgressPhoto;
 use App\Services\AiAnalyst;
+use App\Support\PhotoAlignment;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Storage;
-use Illuminate\Support\Js;
 use Livewire\Livewire;
 
 class ProgressPhotosTest extends PtTestCase
@@ -79,13 +79,50 @@ class ProgressPhotosTest extends PtTestCase
         $this->assertSame(['x' => 0.05, 'y' => -0.1235, 'scale' => 1.2, 'rotate' => -2.5], $photo->frameAlignment());
         $this->assertTrue($photo->updated_at->lt(now()->subMinutes(30)), 'Aligning must not change the cached image URL.');
         Livewire::test(ProgressPhotos::class)->set('comparePose', 'front')->set('compareA', '2026-12-01')->set('compareB', '2026-12-15')
-            ->assertSeeHtml(Js::from(['id' => $photo->id, 'alignment' => $photo->frameAlignment()])->toHtml());
+            ->assertSeeHtml('style="'.PhotoAlignment::css($photo->frameAlignment()).'"')->assertSee('Lined up by hand.');
 
         $c->call('saveAlignment', $photo->id, ['x' => 0, 'y' => 0, 'scale' => 9, 'rotate' => 0])->assertHasErrors('alignment.scale');
         $this->assertSame(1.2, $photo->fresh()->frameAlignment()['scale']);
 
         $c->call('saveAlignment', $photo->id, null);
         $this->assertSame(['x' => 0.0, 'y' => 0.0, 'scale' => 1.0, 'rotate' => 0.0], $photo->fresh()->frameAlignment());
+    }
+
+    public function test_ai_landmarks_line_the_after_photo_up_with_the_before_photo(): void
+    {
+        $this->actingAs($this->user);
+        $points = ['head_top' => [0.5, 0.08], 'neck' => [0.5, 0.22], 'hip_left' => [0.42, 0.52], 'hip_right' => [0.58, 0.52], 'ankle_left' => [0.44, 0.94]];
+        // The "after" photo was taken twice as far away, off to the right and lower: the body is half the size.
+        $further = array_map(fn ($p) => [0.5 + ($p[0] - 0.5) / 2 + 0.1, 0.5 + ($p[1] - 0.5) / 2 + 0.05], $points);
+        $before = ProgressPhoto::create(['date' => '2026-12-01', 'pose' => 'front', 'path' => 'x.jpg', 'width' => 900, 'height' => 1200]);
+        $after = ProgressPhoto::create(['date' => '2026-12-15', 'pose' => 'front', 'path' => 'x.jpg', 'width' => 900, 'height' => 1200, 'alignment' => ['x' => 0.3, 'y' => 0, 'scale' => 1, 'rotate' => 0]]);
+        $this->mock(AiAnalyst::class, function ($ai) use ($before, $points, $further) {
+            $ai->shouldReceive('enabled')->andReturn(true);
+            $ai->shouldReceive('locateLandmarks')->twice()->andReturnUsing(fn (ProgressPhoto $p) => $p->id === $before->id ? $points : $further);
+        });
+
+        $c = Livewire::test(ProgressPhotos::class)->set('comparePose', 'front')->set('compareA', '2026-12-01')->set('compareB', '2026-12-15')
+            ->call('lineUp', $before->id, $after->id, false);
+
+        // The hand alignment is replaced by the landmark fit: scale up 2×, move back left and up.
+        $this->assertNull($after->fresh()->alignment);
+        $placements = $c->viewData('placements');
+        $this->assertEquals(['x' => 0.0, 'y' => 0.0, 'scale' => 1.0, 'rotate' => 0.0], $placements['a']['placement']);
+        $this->assertEqualsWithDelta(['x' => -0.2, 'y' => -0.1, 'scale' => 2.0, 'rotate' => 0.0], $placements['b']['placement'], 0.0002);
+        $c->assertSee('Lined up by AI on 5 body points.');
+
+        // Photos that already have landmarks aren't sent to Claude again unless asked.
+        $c->call('lineUp', $before->id, $after->id, false);
+    }
+
+    public function test_line_up_without_an_api_key_points_to_claude(): void
+    {
+        $this->actingAs($this->user);
+        $photo = ProgressPhoto::create(['date' => '2026-12-01', 'pose' => 'front', 'path' => 'x.jpg']);
+        $this->mock(AiAnalyst::class, fn ($ai) => $ai->shouldReceive('enabled')->andReturn(false));
+
+        Livewire::test(ProgressPhotos::class)->call('lineUp', $photo->id, $photo->id, true)->assertDispatched('toast');
+        $this->assertNull($photo->fresh()->landmarks);
     }
 
     public function test_analysis_baseline_uses_the_same_scene_and_lighting(): void

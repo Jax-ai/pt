@@ -20,7 +20,7 @@ Everything you write appears in the app immediately:
 - set_workout replaces one day (e.g. no gym, hotel, travel). Use library slugs from list_exercises; add missing exercises with upsert_exercise.
 - update_workout_exercise tweaks one planned exercise; set_target_weights sets weights across a date range; update_template changes the 7-day split permanently.
 - set_nutrition_target, upsert_gym, record_body_scan, save_photo_analysis, add_coach_note, log_daily.
-- Progress photos are uploaded in any order: sort them with sort_progress_photos (pose, scene, lighting; add new ones with upsert_photo_label). Compare like-for-like (same scene and lighting) whenever possible.
+- Progress photos are uploaded in any order: sort them with sort_progress_photos (pose, scene, lighting; add new ones with upsert_photo_label). Compare like-for-like (same scene and lighting) whenever possible. Also mark each photo's body landmarks (`landmarks` in sort_progress_photos, pixel coordinates of the image as shown) so the app lines photos up exactly in its before/after slider.
 - The app has a 3D muscle map: each muscle group's level 1–10 drawn on an anatomical body and compared with a target physique tier (lean → open bodybuilding). get_muscle_map reads it (gaps, proportions, history); whenever you see physique photos, rate each visible muscle with save_muscle_map (or `muscles` in save_photo_analysis). set_physique_target changes the target tier; delete_muscle_map removes a bad snapshot.
 Rules to respect: phase RIR and set rules (get_program), double progression, the knee rule (≤3/10 and gone by morning, otherwise swap), equipment at the chosen gym (get_gyms), and the athlete's swap reasons (get_feedback) – if a machine is repeatedly taken or missing, plan around it.
 Weights for dumbbell lifts are per dumbbell; for pull-ups/dips/back extensions, added weight only.
@@ -77,5 +77,6 @@ class TrainerServer extends Server
         Prompts\AnalysePhotos::class,
         Prompts\UpdateMuscleMap::class,
         Prompts\SortPhotos::class,
+        Prompts\LineUpPhotos::class,
     ];
 }

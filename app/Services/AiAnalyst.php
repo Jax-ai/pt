@@ -6,6 +6,7 @@ use Anthropic\Client;
 use App\Models\BodyScan;
 use App\Models\PhotoAnalysis;
 use App\Models\ProgressPhoto;
+use App\Support\PhotoAlignment;
 use App\Support\Physique;
 use Illuminate\Support\Collection;
 use RuntimeException;
@@ -144,6 +145,43 @@ class AiAnalyst
         $this->updateMuscleMap($analysis, $r['muscles'] ?? []);
 
         return $analysis;
+    }
+
+    /**
+     * Mark body landmarks on a progress photo so it can be lined up with others in the compare slider. Returns
+     * PhotoAlignment landmarks (fractions of the image); empty when no body landmarks are visible.
+     *
+     * @return array<string, array{0: float, 1: float}>
+     */
+    public function locateLandmarks(ProgressPhoto $photo): array
+    {
+        $jpeg = $this->images->forAi($photo->absolutePath());
+        [$width, $height] = getimagesizefromstring($jpeg) ?: [0, 0];
+
+        $system = <<<'TXT'
+        You mark skeletal landmarks on fitness progress photos so that photos taken on different days, at different
+        distances, can be overlaid exactly. Precision matters: place each point on the exact pixel of the anatomical
+        landmark, not on clothing or the outline of a muscle. "left" and "right" always mean the left and right side
+        of the IMAGE, never the person's own left and right (photos may be mirror selfies). Mark a point only when you
+        can see it or locate it confidently from the visible body; set visible=false for points that are out of frame
+        or hidden (by the phone, an arm, clothing). Never place a point outside the image.
+        TXT;
+        $point = ['type' => 'object', 'additionalProperties' => false, 'required' => ['visible', 'x', 'y'], 'properties' => [
+            'visible' => ['type' => 'boolean'],
+            'x' => ['type' => 'number', 'description' => 'Pixels from the left edge'],
+            'y' => ['type' => 'number', 'description' => 'Pixels from the top edge'],
+        ]];
+        $properties = collect(PhotoAlignment::LANDMARKS)->map(fn ($meta) => $point + ['description' => $meta['label']])->all();
+        $schema = ['type' => 'object', 'additionalProperties' => false, 'required' => array_keys($properties), 'properties' => $properties];
+
+        $r = $this->ask($system, [
+            ['type' => 'image', 'source' => ['type' => 'base64', 'mediaType' => 'image/jpeg', 'data' => base64_encode($jpeg)]],
+            ['type' => 'text', 'text' => "This image is {$width}×{$height} pixels (x from 0 at the left to {$width}, y from 0 at the top to {$height}). Pose: {$photo->poseLabel()}. Mark the landmarks."],
+        ], $schema);
+
+        $visible = collect($r)->only(array_keys(PhotoAlignment::LANDMARKS))->filter(fn ($p) => is_array($p) && ($p['visible'] ?? false))->all();
+
+        return PhotoAlignment::normalise($visible, $width, $height);
     }
 
     /** Feed the per-muscle ratings into the 3D muscle map (a failure here never loses the photo analysis). */

@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Mcp\Prompts\LineUpPhotos;
 use App\Mcp\Prompts\NoGymWorkout;
 use App\Mcp\Prompts\SortPhotos;
 use App\Mcp\Prompts\WeeklyCheckin;
@@ -150,10 +151,29 @@ class McpTest extends PtTestCase
         $this->actingAs($this->user)->get('/photos')->assertOk()->assertSee('Lat spread');
     }
 
+    public function test_claude_marks_landmarks_in_the_pixels_of_the_image_it_saw(): void
+    {
+        Storage::fake('local');
+        $stored = app(ImageService::class)->store(UploadedFile::fake()->image('a.jpg', 900, 1200), 'progress/2026-12-01');
+        $photo = ProgressPhoto::create($stored + ['date' => '2026-12-01', 'pose' => 'front']);
+
+        TrainerServer::tool(Tools\GetProgressPhotos::class, ['unmarked' => true, 'max_px' => 600])->assertOk()
+            ->assertSee("Photo {$photo->id}")->assertSee('image 450×600 px')->assertSee('landmarks: NOT MARKED');
+
+        TrainerServer::tool(Tools\SortProgressPhotos::class, ['photos' => [['id' => $photo->id, 'landmarks' => [
+            'image_width' => 450, 'image_height' => 600, 'head_top' => [225, 60], 'ankle_left' => [180, 570], 'knee_left' => [999, 400], 'elbow' => [1, 1],
+        ]]]])->assertOk();
+
+        // Stored as fractions of the image; points off the image and unknown landmarks are dropped.
+        $this->assertSame(['head_top' => [0.5, 0.1], 'ankle_left' => [0.4, 0.95]], $photo->fresh()->landmarks);
+        TrainerServer::tool(Tools\GetProgressPhotos::class, ['unmarked' => true])->assertSee('No photos match');
+    }
+
     public function test_prompts(): void
     {
         TrainerServer::prompt(WeeklyCheckin::class)->assertOk()->assertSee('weekly check-in');
         TrainerServer::prompt(NoGymWorkout::class, ['equipment' => 'bands'])->assertOk()->assertSee('bands');
         TrainerServer::prompt(SortPhotos::class)->assertOk()->assertSee('sort_progress_photos');
+        TrainerServer::prompt(LineUpPhotos::class)->assertOk()->assertSee('unmarked=true');
     }
 }
