@@ -154,6 +154,109 @@ document.addEventListener('alpine:init', () => {
             this.busy = false; this.progress = 0;
         },
     }));
+
+    /*
+     * Before/after slider with alignment. Each photo has its own placement in the frame ({x, y} move its centre as
+     * fractions of the frame, scale and rotate about its centre), saved per photo, so once a photo is aligned it lines
+     * up with every other aligned photo. Align mode overlays the two (ghost or difference) and moves one of them:
+     * drag to move, pinch or scroll to zoom, two fingers to rotate, arrow keys to nudge.
+     */
+    Alpine.data('photoCompare', (a, b) => ({
+        pos: 50, editing: false, moving: 'b', view: 'ghost', ghost: 50, saving: false,
+        ids: { a: a.id, b: b.id },
+        t: { a: { ...a.alignment }, b: { ...b.alignment } },
+        saved: { a: { ...a.alignment }, b: { ...b.alignment } },
+        pointers: new Map(),
+
+        place(which) {
+            const t = this.t[which];
+            return `left:calc(50% + ${t.x * 100}%);top:calc(50% + ${t.y * 100}%);transform:translate(-50%,-50%) rotate(${t.rotate}deg) scale(${t.scale})`;
+        },
+        get dirty() { return ['a', 'b'].some(k => JSON.stringify(this.t[k]) !== JSON.stringify(this.saved[k])); },
+        get isAligned() { return ['a', 'b'].some(k => { const s = this.saved[k]; return s.x || s.y || s.rotate || s.scale !== 1; }); },
+
+        start() { this.editing = true; this.view = 'ghost'; this.ghost = 50; },
+        cancel() { this.t = { a: { ...this.saved.a }, b: { ...this.saved.b } }; this.editing = false; this.pointers.clear(); },
+        reset() { this.t[this.moving] = { x: 0, y: 0, scale: 1, rotate: 0 }; },
+        async save() {
+            this.saving = true;
+            try {
+                for (const k of ['a', 'b']) {
+                    if (JSON.stringify(this.t[k]) === JSON.stringify(this.saved[k])) continue;
+                    const t = this.t[k];
+                    const isIdentity = !t.x && !t.y && !t.rotate && t.scale === 1;
+                    await this.$wire.saveAlignment(this.ids[k], isIdentity ? null : t);
+                    this.saved[k] = { ...t };
+                }
+                this.editing = false;
+                window.dispatchEvent(new CustomEvent('toast', { detail: { message: 'Alignment saved' } }));
+            } catch (e) {
+                window.dispatchEvent(new CustomEvent('toast', { detail: { message: 'Could not save the alignment', kind: 'error' } }));
+            }
+            this.saving = false;
+        },
+
+        clamp(t) {
+            t.x = Math.max(-1, Math.min(1, t.x));
+            t.y = Math.max(-1, Math.min(1, t.y));
+            t.scale = Math.max(0.25, Math.min(4, t.scale));
+            t.rotate = Math.max(-45, Math.min(45, t.rotate));
+        },
+        /** Scale by k and rotate by `deg` about the screen point (px, py), then move by (dx, dy) pixels. */
+        apply(k, deg, px, py, dx = 0, dy = 0) {
+            const t = this.t[this.moving], r = this.$refs.frame.getBoundingClientRect();
+            const cx = r.left + r.width / 2 + t.x * r.width, cy = r.top + r.height / 2 + t.y * r.height;
+            const rad = deg * Math.PI / 180, ox = cx - px, oy = cy - py;
+            const nx = px + k * (ox * Math.cos(rad) - oy * Math.sin(rad)) + dx;
+            const ny = py + k * (ox * Math.sin(rad) + oy * Math.cos(rad)) + dy;
+            t.x = (nx - r.left - r.width / 2) / r.width;
+            t.y = (ny - r.top - r.height / 2) / r.height;
+            t.scale *= k; t.rotate += deg;
+            this.clamp(t);
+        },
+        /** Slider position (0–100) under the pointer. */
+        slideTo(e) {
+            const r = this.$refs.frame.getBoundingClientRect();
+            return Math.max(0, Math.min(100, (e.clientX - r.left) / r.width * 100));
+        },
+        down(e) {
+            if (!this.editing) {
+                if (e.pointerType === 'mouse') this.pos = this.slideTo(e);
+                return;
+            }
+            this.$refs.frame.setPointerCapture(e.pointerId);
+            this.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        },
+        move(e) {
+            if (!this.editing) {
+                if (e.buttons) this.pos = this.slideTo(e);
+                return;
+            }
+            if (!this.pointers.has(e.pointerId)) return;
+            const before = [...this.pointers.values()];
+            this.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+            const after = [...this.pointers.values()];
+            if (after.length === 1) {
+                this.apply(1, 0, 0, 0, after[0].x - before[0].x, after[0].y - before[0].y);
+            } else {
+                const [p0, p1] = before, [q0, q1] = after;
+                const k = Math.hypot(q1.x - q0.x, q1.y - q0.y) / (Math.hypot(p1.x - p0.x, p1.y - p0.y) || 1);
+                const deg = (Math.atan2(q1.y - q0.y, q1.x - q0.x) - Math.atan2(p1.y - p0.y, p1.x - p0.x)) * 180 / Math.PI;
+                const c0 = { x: (p0.x + p1.x) / 2, y: (p0.y + p1.y) / 2 }, c1 = { x: (q0.x + q1.x) / 2, y: (q0.y + q1.y) / 2 };
+                this.apply(k, deg, c0.x, c0.y, c1.x - c0.x, c1.y - c0.y);
+            }
+        },
+        up(e) { this.pointers.delete(e.pointerId); },
+        wheel(e) {
+            if (!this.editing) return;
+            e.preventDefault();
+            this.apply(Math.exp(-e.deltaY * 0.0015), 0, e.clientX, e.clientY);
+        },
+        nudge(dx, dy) {
+            if (!this.editing) return;
+            this.apply(1, 0, 0, 0, dx, dy);
+        },
+    }));
 });
 
 window.ptCompress = async (file, max = 1800, quality = 0.86) => {

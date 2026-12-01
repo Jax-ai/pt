@@ -16,7 +16,25 @@ class ProgressPhoto extends Model
 
     protected function casts(): array
     {
-        return ['date' => DateOnly::class, 'weight' => 'float'];
+        return ['date' => DateOnly::class, 'weight' => 'float', 'alignment' => 'array'];
+    }
+
+    /**
+     * Where the photo sits in the compare frame: x and y move its centre (fractions of the frame's width and height),
+     * scale and rotate (degrees) about its centre. Photos aligned this way line up with every other aligned photo.
+     *
+     * @return array{x: float, y: float, scale: float, rotate: float}
+     */
+    public function frameAlignment(): array
+    {
+        $saved = $this->alignment ?? [];
+
+        return [
+            'x' => (float) ($saved['x'] ?? 0),
+            'y' => (float) ($saved['y'] ?? 0),
+            'scale' => (float) ($saved['scale'] ?? 1),
+            'rotate' => (float) ($saved['rotate'] ?? 0),
+        ];
     }
 
     public function url(): string

@@ -9,6 +9,7 @@ use App\Services\AiAnalyst;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Js;
 use Livewire\Livewire;
 
 class ProgressPhotosTest extends PtTestCase
@@ -62,6 +63,29 @@ class ProgressPhotosTest extends PtTestCase
         $c->set('compareMode', 'any')->set('compareA', '2026-12-08')->set('compareB', '2026-12-01');
         $this->assertSame($photos['gym_day1']->id, $c->viewData('b')->id);
         $c->set('compareA', '2026-12-01')->set('compareB', '2026-12-08')->assertSee('Different conditions');
+    }
+
+    public function test_alignment_is_saved_per_photo_and_used_in_every_comparison(): void
+    {
+        $this->actingAs($this->user);
+        $photos = $this->photosInTwoSetups();
+        $photo = $photos['bathroom_day15'];
+        $this->travel(1)->hour();
+
+        $c = Livewire::test(ProgressPhotos::class)->set('comparePose', 'front')->set('compareA', '2026-12-01')->set('compareB', '2026-12-15');
+        $c->call('saveAlignment', $photo->id, ['x' => 0.05, 'y' => -0.123456, 'scale' => 1.2, 'rotate' => -2.5])->assertHasNoErrors();
+
+        $photo->refresh();
+        $this->assertSame(['x' => 0.05, 'y' => -0.1235, 'scale' => 1.2, 'rotate' => -2.5], $photo->frameAlignment());
+        $this->assertTrue($photo->updated_at->lt(now()->subMinutes(30)), 'Aligning must not change the cached image URL.');
+        Livewire::test(ProgressPhotos::class)->set('comparePose', 'front')->set('compareA', '2026-12-01')->set('compareB', '2026-12-15')
+            ->assertSeeHtml(Js::from(['id' => $photo->id, 'alignment' => $photo->frameAlignment()])->toHtml());
+
+        $c->call('saveAlignment', $photo->id, ['x' => 0, 'y' => 0, 'scale' => 9, 'rotate' => 0])->assertHasErrors('alignment.scale');
+        $this->assertSame(1.2, $photo->fresh()->frameAlignment()['scale']);
+
+        $c->call('saveAlignment', $photo->id, null);
+        $this->assertSame(['x' => 0.0, 'y' => 0.0, 'scale' => 1.0, 'rotate' => 0.0], $photo->fresh()->frameAlignment());
     }
 
     public function test_analysis_baseline_uses_the_same_scene_and_lighting(): void

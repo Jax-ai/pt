@@ -16,6 +16,7 @@ use Illuminate\Contracts\View\View;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use Livewire\Attributes\Renderless;
 use Livewire\Attributes\Title;
 use Livewire\Component;
 use Livewire\Features\SupportFileUploads\TemporaryUploadedFile;
@@ -137,6 +138,30 @@ class ProgressPhotos extends Component
         abort_unless(in_array($kind, PhotoLabel::KINDS, true), 422);
         abort_unless($key === '' || array_key_exists($key, PhotoLabel::names($kind)), 422);
         ProgressPhoto::findOrFail($id)->update([$kind => $key === '' ? null : $key]);
+    }
+
+    /**
+     * Save where a photo sits in the compare frame (see ProgressPhoto::frameAlignment). Null resets it. The photo's
+     * timestamp is left alone so its cached image URL stays valid.
+     *
+     * @param  array{x: float, y: float, scale: float, rotate: float}|null  $alignment
+     */
+    #[Renderless]
+    public function saveAlignment(int $id, ?array $alignment): void
+    {
+        if ($alignment !== null) {
+            validator(['alignment' => $alignment], [
+                'alignment.x' => 'required|numeric|between:-1,1',
+                'alignment.y' => 'required|numeric|between:-1,1',
+                'alignment.scale' => 'required|numeric|between:0.25,4',
+                'alignment.rotate' => 'required|numeric|between:-45,45',
+            ])->validate();
+            $alignment = array_map(fn ($v) => round((float) $v, 4), array_intersect_key($alignment, array_flip(['x', 'y', 'scale', 'rotate'])));
+        }
+
+        $photo = ProgressPhoto::findOrFail($id);
+        $photo->timestamps = false;
+        $photo->update(['alignment' => $alignment]);
     }
 
     public function delete(int $id): void
