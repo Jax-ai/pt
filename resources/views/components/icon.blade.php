@@ -51,6 +51,7 @@ $paths = [
     'rotate' => '<path d="M20 12a8 8 0 1 1-2.3-5.6M20 4v5h-5"/>',
     'download' => '<path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>',
     'note' => '<path d="M5 4h14v12l-4 4H5zM15 20v-4h4M9 9h6M9 13h4"/>',
+    'share' => '<path d="M12 15V3.5M7.5 8 12 3.5 16.5 8M5 12v7a1.5 1.5 0 0 0 1.5 1.5h11A1.5 1.5 0 0 0 19 19v-7"/>',
 ];
     // Always give the icon a size: a colour-only class must never let the SVG stretch to fill its container.
     $class = trim((str_contains($class, 'size-') ? '' : 'size-5 ').'shrink-0 '.$class);

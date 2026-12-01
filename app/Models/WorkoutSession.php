@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Casts\DateOnly;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -14,9 +15,21 @@ class WorkoutSession extends Model
     protected function casts(): array
     {
         return [
-            'date' => \App\Casts\DateOnly::class, 'started_at' => 'datetime', 'finished_at' => 'datetime',
+            'date' => DateOnly::class, 'started_at' => 'datetime', 'finished_at' => 'datetime',
             'rest_started_at' => 'datetime', 'rest_ends_at' => 'datetime', 'summary' => 'array', 'bodyweight' => 'float',
+            'strava_posted_at' => 'datetime',
         ];
+    }
+
+    public function stravaUrl(): ?string
+    {
+        return $this->strava_activity_id ? 'https://www.strava.com/activities/'.$this->strava_activity_id : null;
+    }
+
+    /** Not yet on Strava, or the earlier post failed or was deleted there. */
+    public function canPostToStrava(): bool
+    {
+        return $this->status === 'completed' && ! in_array($this->strava_status, ['processing', 'posted'], true);
     }
 
     public function exercises(): HasMany

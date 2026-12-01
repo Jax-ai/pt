@@ -11,7 +11,10 @@ use App\Models\StrengthTest;
 use App\Models\WorkoutSession;
 use App\Services\ProgramService;
 use App\Services\ProgressionService;
+use App\Services\Strava\StravaException;
+use App\Services\Strava\StravaService;
 use App\Services\WorkoutService;
+use Illuminate\Support\Facades\Auth;
 use Livewire\Attributes\Title;
 use Livewire\Component;
 
@@ -161,7 +164,21 @@ class Tracker extends Component
         $this->session()?->update(['rest_ends_at' => null]);
     }
 
-    public function finish(?int $rating, ?int $energy, ?int $knee, ?string $notes, WorkoutService $workouts)
+    /** A Strava failure never blocks finishing: the summary screen shows the error and a retry. */
+    private function autoPostToStrava(WorkoutSession $session, StravaService $strava): void
+    {
+        $account = Auth::user()?->stravaAccount;
+        if (! $account?->auto_post || ! $account->canPost()) {
+            return;
+        }
+        try {
+            $strava->post($session, $account);
+        } catch (StravaException $e) {
+            report($e);
+        }
+    }
+
+    public function finish(?int $rating, ?int $energy, ?int $knee, ?string $notes, WorkoutService $workouts, StravaService $strava)
     {
         $s = $this->session();
         if (! $s) {
@@ -171,6 +188,7 @@ class Tracker extends Component
         if ($knee !== null) {
             DailyLog::updateOrCreate(['date' => $done->date->toDateString()], ['knee_pain' => $knee]);
         }
+        $this->autoPostToStrava($done, $strava);
 
         return $this->redirectRoute('history.show', ['session' => $done->id, 'finished' => 1], navigate: true);
     }

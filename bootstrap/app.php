@@ -15,7 +15,7 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->redirectGuestsTo('/login');
         $middleware->trustProxies(at: '*');
         // MCP is token-authenticated JSON-RPC: no CSRF.
-        $middleware->validateCsrfTokens(except: ['mcp', 'mcp/*']);
+        $middleware->validateCsrfTokens(except: ['mcp', 'mcp/*', 'strava/webhook']);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         $exceptions->shouldRenderJsonWhen(

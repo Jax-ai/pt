@@ -3,6 +3,7 @@
 namespace App\Mcp\Tools;
 
 use App\Models\Exercise;
+use App\Support\StravaExercises;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Illuminate\Support\Str;
 use Laravel\Mcp\Request;
@@ -32,6 +33,7 @@ class UpsertExercise extends BaseTool
             'instructions' => $list('Numbered steps'), 'cues' => $list('Short cues'), 'mistakes' => $list('Common mistakes'),
             'knee_notes' => $schema->string(), 'weight_note' => $schema->string(), 'video_url' => $schema->string(),
             'image_urls' => $list('Direct image URLs'), 'alternatives' => $list('Slugs'),
+            'strava_exercise_type' => $schema->string()->description('Strava strength exercise id used when posting workouts to Strava (drives its muscle map), e.g. BARBELL_BENCH_PRESS, CABLE_LATERAL_RAISE, MACHINE_HACK_SQUAT. Use a *_GENERIC id (BENCH_PRESS_GENERIC, ROW_GENERIC, CURL_GENERIC…) when no exact match exists. Empty string clears it.'),
         ];
     }
 
@@ -49,6 +51,10 @@ class UpsertExercise extends BaseTool
             if ($request->get($k) !== null) {
                 $ex->{$k} = $request->get($k);
             }
+        }
+        if (($stravaType = $request->get('strava_exercise_type')) !== null) {
+            abort_if($stravaType !== '' && ! StravaExercises::isValid($stravaType), 422, 'Unknown strava_exercise_type. Use an id from Strava\'s supported exercise list, or a *_GENERIC one.');
+            $ex->strava_exercise_type = $stravaType ?: null;
         }
         if ($urls = $request->get('image_urls')) {
             $ex->images = array_values(array_filter($urls, fn ($u) => str_starts_with($u, 'https://')));

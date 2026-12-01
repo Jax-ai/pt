@@ -29,6 +29,17 @@ return [
 
     'rest' => ['compound' => 150, 'isolation' => 75, 'core' => 60, 'cardio' => 0],
 
+    // Estimated energy for Strava posts: MET × bodyweight (kg) × hours (Compendium of Physical Activities).
+    // Lifting time includes rests between sets, so it sits between moderate (3.5) and vigorous (6.0) weight training.
+    'calories' => [
+        'lifting_met' => 4.5,
+        'deload_met' => 3.5,
+        'cardio_met' => 5.0,
+        'mobility_met' => 2.5,
+        'exercise_mets' => ['stationary-bike' => 5.5, 'walk' => 3.5, 'incline-walk' => 6.0, 'rowing-machine' => 7.0],
+        'seconds_per_rep' => 4, // time under tension per rep, for Strava's active time
+    ],
+
     // Keys used for gym equipment lists and exercise requirements.
     'equipment' => [
         'Free weights' => [

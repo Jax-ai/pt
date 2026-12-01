@@ -8,6 +8,68 @@
         <x-theme-switch />
     </section>
 
+    <section id="strava" class="card card-pad space-y-4">
+        <div class="flex items-center gap-2">
+            <x-icon name="share" class="size-5 text-[#FC5200]" /><p class="font-semibold">Strava</p>
+            @if ($strava)
+                <span class="{{ $strava->canPost() ? 'chip-brand' : 'chip-amber' }} ml-auto">{{ $strava->canPost() ? 'Connected' : 'Upload not allowed' }}</span>
+            @else
+                <span class="chip ml-auto">{{ $stravaConfigured ? 'Not connected' : 'Not set up' }}</span>
+            @endif
+        </div>
+
+        @if ($stravaNotice)
+            <p @class(['rounded-xl border p-3 text-sm', 'border-mint/30 bg-mint/10 text-mint' => $stravaNotice['level'] === 'success',
+                'border-amber/30 bg-amber/10 text-amber' => $stravaNotice['level'] === 'warning', 'border-rose/30 bg-rose/10 text-rose' => $stravaNotice['level'] === 'error'])>{{ $stravaNotice['message'] }}</p>
+        @endif
+
+        @if ($strava)
+            <div class="flex items-center gap-3">
+                @if ($strava->profile_url)
+                    <img src="{{ $strava->profile_url }}" alt="" class="size-11 rounded-full object-cover">
+                @else
+                    <span class="grid size-11 place-items-center rounded-full bg-[#FC5200]/15 font-semibold text-[#FC5200]">{{ mb_substr($strava->displayName(), 0, 1) }}</span>
+                @endif
+                <div class="min-w-0">
+                    <p class="truncate font-medium">{{ $strava->displayName() }}</p>
+                    <a href="{{ $strava->profileLink() }}" target="_blank" rel="noopener" class="text-xs font-semibold text-[#FC5200] hover:underline">View on Strava</a>
+                </div>
+            </div>
+            @unless ($strava->canPost())
+                <div class="rounded-xl border border-amber/30 bg-amber/10 p-3 text-sm text-amber">
+                    Strava didn't grant upload access, so workouts can't be posted.
+                    <a href="{{ route('strava.connect') }}" class="font-semibold underline">Reconnect</a> and keep “Upload your activities” ticked.
+                </div>
+            @endunless
+            <label class="flex cursor-pointer items-start gap-3">
+                <input type="checkbox" wire:model.live="stravaAutoPost" class="mt-0.5 size-5 accent-brand">
+                <span><span class="block text-sm font-medium">Post automatically when I finish a workout</span>
+                    <span class="block text-xs text-dim">Otherwise, post from the summary screen after training.</span></span>
+            </label>
+            <div>
+                <label for="strava-visibility" class="label">Who sees workouts posted from here</label>
+                <select id="strava-visibility" wire:model.live="stravaVisibility" class="field">
+                    @foreach (\App\Models\StravaAccount::VISIBILITIES as $value => $label)
+                        <option value="{{ $value }}" wire:key="vis-{{ $value ?: 'default' }}">{{ $label }}</option>
+                    @endforeach
+                </select>
+            </div>
+            <button type="button" wire:click="disconnectStrava" wire:confirm="Disconnect Strava? Workouts already on Strava stay there." class="btn-ghost">Disconnect Strava</button>
+        @elseif ($stravaConfigured)
+            <p class="text-sm text-dim">Post finished workouts to Strava as Weight Training: every exercise and set, Strava's muscle map, estimated calories and time.</p>
+            <a href="{{ route('strava.connect') }}" class="btn h-12 w-full bg-[#FC5200] text-white hover:bg-[#E34A00] sm:w-auto">Connect with Strava</a>
+        @else
+            <div class="space-y-2 text-sm text-dim">
+                <p>Post finished workouts to Strava with exercises, sets, muscle map, calories and time. One-time setup on the server:</p>
+                <ol class="list-decimal space-y-1 pl-5">
+                    <li>Create an API app at <a href="https://www.strava.com/settings/api" target="_blank" rel="noopener" class="font-medium text-fg underline">strava.com/settings/api</a> with Authorization Callback Domain <code class="rounded bg-raise px-1 font-mono text-xs">{{ $stravaCallbackDomain }}</code>.</li>
+                    <li>Add <code class="rounded bg-raise px-1 font-mono text-xs">STRAVA_CLIENT_ID</code> and <code class="rounded bg-raise px-1 font-mono text-xs">STRAVA_CLIENT_SECRET</code> to the server .env.</li>
+                    <li>Reload this page to link your Strava account.</li>
+                </ol>
+            </div>
+        @endif
+    </section>
+
     <section class="card card-pad space-y-4" x-data="{ show: false, copied: null, copy(t, k) { navigator.clipboard.writeText(t); this.copied = k; setTimeout(() => this.copied = null, 1500) } }">
         <div class="flex items-center gap-2"><x-icon name="sparkles" class="size-5 text-violet" /><p class="font-semibold">Claude (MCP server)</p>
             <span class="{{ $token ? 'chip-brand' : 'chip-rose' }} ml-auto">{{ $token ? 'Enabled' : 'No MCP_TOKEN set' }}</span></div>

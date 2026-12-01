@@ -28,6 +28,20 @@ return [
         'region' => env('AWS_DEFAULT_REGION', 'us-east-1'),
     ],
 
+    /*
+     * Strava (developers.strava.com). Create an app at https://www.strava.com/settings/api and set its
+     * "Authorization Callback Domain" to this app's host. The API base moves to https://api-v3.strava.com
+     * from 4 Jan 2027 – change STRAVA_API_URL then.
+     */
+    'strava' => [
+        'client_id' => env('STRAVA_CLIENT_ID'),
+        'client_secret' => env('STRAVA_CLIENT_SECRET'),
+        'api_url' => env('STRAVA_API_URL', 'https://www.strava.com/api/v3'),
+        'oauth_url' => env('STRAVA_OAUTH_URL', 'https://www.strava.com/oauth'),
+        'scopes' => ['read', 'activity:read_all', 'activity:write'],
+        'webhook_verify_token' => env('STRAVA_WEBHOOK_VERIFY_TOKEN'),
+    ],
+
     'slack' => [
         'notifications' => [
             'bot_user_oauth_token' => env('SLACK_BOT_USER_OAUTH_TOKEN'),
