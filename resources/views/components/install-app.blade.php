@@ -1,6 +1,6 @@
 {{--
     "Install app" for the home screen (state in $store.pwa, see resources/js/pwa.js). Hidden once installed.
-    card: full explanation (More, Settings) · rail: one line (desktop side rail) · banner: dismissible nudge, only when the browser can install in one tap.
+    card: full explanation (More, Settings) · rail: one line (desktop side rail) · banner: dismissible nudge on Home (one tap where the browser allows it, otherwise the how-to).
 --}}
 @props(['variant' => 'card'])
 
@@ -12,11 +12,14 @@
         <x-install-help />
     </div>
 @elseif ($variant === 'banner')
-    <div x-data x-show="$store.pwa.canPrompt && !$store.pwa.installed && !$store.pwa.dismissed" x-cloak x-transition {{ $attributes->merge(['class' => 'card flex items-center gap-3 p-3']) }}>
+    <div x-data x-show="!$store.pwa.installed && !$store.pwa.dismissed" x-cloak x-transition {{ $attributes->merge(['class' => 'card p-3']) }}>
+        <div class="flex items-center gap-3">
         <span class="grid size-10 shrink-0 place-items-center rounded-xl bg-brand text-brand-ink"><x-icon name="download" class="size-5" /></span>
         <p class="min-w-0 flex-1 text-sm"><span class="font-semibold">Install PT Coach</span> <span class="text-dim">– opens instantly and works with bad signal.</span></p>
         <button type="button" x-on:click="$store.pwa.dismiss()" class="btn-quiet h-9 px-2 text-xs">Not now</button>
         <button type="button" x-on:click="$store.pwa.install()" class="btn-primary h-9 px-3 text-xs">Install</button>
+        </div>
+        <x-install-help />
     </div>
 @else
     <section x-data x-show="!$store.pwa.installed" x-cloak {{ $attributes->merge(['class' => 'card card-pad']) }}>
