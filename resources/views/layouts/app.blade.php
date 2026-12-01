@@ -4,6 +4,7 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     <meta name="theme-color" content="#0a0a0a">
+    <meta name="csrf-token" content="{{ csrf_token() }}">
     <script>
         // Set the theme before first paint (no flash).
         (function () { try { var m = localStorage.getItem('pt.theme') || 'system'; var d = m === 'dark' || (m === 'system' && matchMedia('(prefers-color-scheme: dark)').matches); document.documentElement.dataset.theme = d ? 'dark' : 'light'; } catch (e) { document.documentElement.dataset.theme = 'dark'; } })();
@@ -20,7 +21,7 @@
     @vite(['resources/css/app.css', 'resources/js/app.js'])
     @livewireStyles
 </head>
-<body class="min-h-full">
+<body class="min-h-full" data-auth="{{ auth()->check() ? 1 : 0 }}">
     @auth
     @php
         $nav = [
@@ -52,6 +53,7 @@
                 <a href="{{ route($r) }}" wire:navigate class="flex items-center gap-3 rounded-xl px-3 py-2 text-sm {{ request()->routeIs($r) ? 'bg-raise text-fg' : 'text-mute hover:text-fg' }}"><x-icon :name="$i" class="size-4" /> {{ $l }}</a>
             @endforeach
         </nav>
+        <x-install-app variant="rail" class="mt-4" />
         <x-theme-switch class="mt-4" />
     </aside>
     @endauth
@@ -81,10 +83,13 @@
     </nav>
     @endauth
 
-    {{-- Connection banner --}}
-    <div x-data="{ off: !navigator.onLine }" x-on:offline.window="off = true" x-on:online.window="off = false" x-on:pt-offline.window="off = true; setTimeout(() => off = !navigator.onLine, 4000)"
-         x-show="off" x-cloak x-transition class="fixed inset-x-0 top-0 z-50 bg-amber px-4 py-1.5 pt-[max(env(safe-area-inset-top),0.375rem)] text-center text-xs font-semibold text-white">
-        Offline – your sets are saved on the phone and will sync when you're back online
+    {{-- Connection & sync banner (state lives in $store.net, see resources/js/pwa.js) --}}
+    <div x-data x-show="$store.net.message" x-cloak x-transition.opacity
+         class="fixed inset-x-0 top-0 z-50 flex items-center justify-center gap-3 px-4 py-1.5 pt-[max(env(safe-area-inset-top),0.375rem)] text-xs font-semibold"
+         :class="$store.net.warn ? 'bg-amber text-white' : 'bg-fg text-ink'" role="status" aria-live="polite">
+        <span x-text="$store.net.message"></span>
+        <button type="button" x-show="$store.net.action" x-on:click="$store.net.act()" x-text="$store.net.action"
+                class="rounded-full border border-current/40 px-2.5 py-0.5 text-[11px] uppercase tracking-wider"></button>
     </div>
 
     <div x-data="{ show: false, msg: '', kind: 'ok' }" x-on:toast.window="msg = $event.detail.message ?? $event.detail[0]?.message ?? 'Saved'; kind = $event.detail.kind ?? $event.detail[0]?.kind ?? 'ok'; show = true; clearTimeout(window.__tt); window.__tt = setTimeout(() => show = false, 2600)"

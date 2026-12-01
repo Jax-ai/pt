@@ -1,5 +1,6 @@
 import Chart from 'chart.js/auto';
 import physiqueViewer from './physique/viewer.js';
+import './pwa.js';
 
 window.Chart = Chart;
 Chart.defaults.font.family = 'Montserrat, ui-sans-serif, system-ui';
@@ -168,16 +169,7 @@ window.ptCompress = async (file, max = 1800, quality = 0.86) => {
     return new File([blob], (file.name || 'photo').replace(/\.\w+$/, '') + '.jpg', { type: 'image/jpeg', lastModified: Date.now() });
 };
 
-/* ── Resilience: refresh live state when the phone wakes; recover from expired sessions ─ */
-document.addEventListener('livewire:init', () => {
-    Livewire.hook('request', ({ fail }) => {
-        fail(({ status, preventDefault }) => {
-            if (status === 419) { preventDefault(); window.location.reload(); }
-            if (status === 0 || status >= 500) { preventDefault(); window.dispatchEvent(new CustomEvent('pt-offline')); }
-        });
-    });
-});
-
+/* ── Resilience: refresh live state when the phone wakes (offline sync and failures: see pwa.js) ─ */
 let hiddenAt = 0;
 document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'hidden') { hiddenAt = Date.now(); return; }
@@ -185,18 +177,3 @@ document.addEventListener('visibilitychange', () => {
 });
 window.addEventListener('online', () => window.dispatchEvent(new CustomEvent('pt-resume')));
 window.addEventListener('pageshow', (e) => { if (e.persisted) window.location.reload(); });
-
-/* ── Offline set queue: a logged set is kept on the phone until the server confirms it ─ */
-window.ptQueue = {
-    key: 'pt.queue',
-    all() { try { return JSON.parse(localStorage.getItem(this.key) || '[]'); } catch { return []; } },
-    save(q) { localStorage.setItem(this.key, JSON.stringify(q)); },
-    push(item) { const q = this.all().filter(i => !(i.se === item.se && i.n === item.n)); q.push(item); this.save(q); },
-    remove(se, n) { this.save(this.all().filter(i => !(i.se === se && i.n === n))); },
-    async flush(wire) {
-        for (const i of this.all()) {
-            try { await wire.logSet(i.se, i.n, i.data); this.remove(i.se, i.n); } catch (e) { return false; }
-        }
-        return true;
-    },
-};

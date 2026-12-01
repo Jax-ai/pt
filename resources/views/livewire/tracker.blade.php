@@ -7,8 +7,9 @@
      x-data="{ wake: localStorage.getItem('pt.wake') === '1', finishing: false, sheet: null, sheetSe: null, reason: null, notes: '',
                open(kind, se) { this.sheet = kind; this.sheetSe = se; this.reason = null; this.notes = ''; },
                close() { this.sheet = null; this.sheetSe = null; this.$wire.set('search', '') } }"
-     x-init="window.ptClock.offset = Date.parse('{{ $serverNow }}') - Date.now(); ptQueue.flush($wire); if (wake) ptWake.on();"
-     x-on:pt-resume.window="ptQueue.flush($wire).then(() => $wire.$refresh())">
+     x-init="window.ptClock.offset = Date.parse('{{ $serverNow }}') - Date.now(); ptQueue.flush(); if (wake) ptWake.on();"
+     x-on:pt-synced.window="$wire.$refresh()"
+     x-on:pt-resume.window="ptQueue.count() || $wire.$refresh()">
 
     {{-- Sticky session header --}}
     <header class="sticky top-0 z-30 -mx-4 border-b border-line bg-ink/90 px-4 pb-3 pt-[max(env(safe-area-inset-top),0.75rem)] backdrop-blur-xl sm:-mx-6 sm:px-6 lg:top-0">
@@ -114,30 +115,50 @@
                             'reps' => $log?->reps ?? $prevLog?->reps ?? $lastSet?->reps ?? $current->rep_max ?? $current->rep_min,
                             'secs' => $log?->duration_seconds ?? ($dur ? ($current->minutes_min ?? 20) * 60 : ($current->seconds ?? 45)),
                             'rir' => $log?->rir ?? null, 'fail' => (bool) $log?->is_failure, 'step' => $ex->load_type === 'dumbbell' ? 2 : 2.5,
+                            'rest' => $current->rest_seconds ?? $ex->defaultRest(), 'superset' => (bool) $current->superset,
                         ];
                     @endphp
                     <div wire:key="set-{{ $current->id }}-{{ $n }}-{{ $log?->updated_at?->timestamp ?? 'new' }}"
-                         x-data="{ ...@js($cfg), editing: @js($firstOpen), saving: false, queued: false,
+                         x-data="{ ...@js($cfg), editing: @js($firstOpen), queued: false,
+                            {{-- A set saved on the phone but not yet on the server wins over what the server rendered. --}}
+                            init() {
+                                const mine = ptQueue.find(this.se, this.n), prev = ptQueue.find(this.se, this.n - 1);
+                                if (mine) { this.fill(mine.data, true); this.logged = true; this.queued = true; this.editing = false; }
+                                else if (!this.logged && prev) { this.fill(prev.data); this.editing = true; }
+                            },
+                            {{-- full: also the effort (RIR / failure); otherwise just carry the load over to the next set. --}}
+                            fill(d, full = false) {
+                                if (this.timed) { this.secs = d.duration_seconds ?? this.secs; return; }
+                                this.weight = d.weight ?? this.weight; this.reps = d.reps ?? this.reps;
+                                if (full) { this.rir = d.rir ?? null; this.fail = !!d.is_failure; }
+                            },
                             get mins() { return Math.round(this.secs / 60) },
                             stepW(d) { this.weight = Math.max(0, Math.round(((parseFloat(this.weight) || 0) + d) * 100) / 100) },
                             stepR(d) { this.reps = Math.max(0, (parseInt(this.reps) || 0) + d) },
                             stepS(d) { this.secs = Math.max(0, (parseInt(this.secs) || 0) + d) },
+                            {{-- Saved to the phone first (instant, survives a dead connection), then synced by ptQueue. --}}
                             async save() {
                                 const data = { weight: this.timed ? null : this.weight, reps: this.timed ? null : this.reps, rir: this.fail ? 0 : this.rir, is_failure: this.fail, duration_seconds: this.timed ? this.secs : null };
-                                ptQueue.push({ se: this.se, n: this.n, data }); this.logged = true; this.editing = false; this.saving = true; navigator.vibrate?.(25);
-                                let res = null; try { res = await this.$wire.logSet(this.se, this.n, data); } catch (e) {}
-                                if (res && res.ok) { ptQueue.remove(this.se, this.n); this.queued = false; } else { this.queued = true; }
-                                this.saving = false;
+                                const isNew = !this.logged, savedAt = Date.now();
+                                this.logged = true; this.editing = false; this.queued = true; navigator.vibrate?.(25);
+                                this.$dispatch('pt-set-saved', { se: this.se, n: this.n, data });
+                                await ptQueue.push({ se: this.se, n: this.n, data });
+                                this.queued = !!ptQueue.find(this.se, this.n);
+                                if (this.queued && isNew && !this.superset && this.rest > 0) this.$dispatch('pt-rest-local', { seconds: this.rest, from: savedAt });
                             } }"
+                         x-on:pt-set-saved.window="if ($event.detail.se === se && $event.detail.n === n - 1 && !logged) { fill($event.detail.data); editing = true }"
+                         x-on:pt-queue.window="queued = logged && !!ptQueue.find(se, n)"
                          class="border-b border-line/60 px-4 py-2.5 last:border-0" :class="editing && 'bg-raise/50'">
                         {{-- Compact (logged / not active) --}}
                         <button type="button" x-show="!editing" x-on:click="editing = true" class="grid w-full grid-cols-[2rem_1fr_1fr_auto] items-center gap-2 text-left">
                             <span class="num text-lg" :class="logged ? 'text-brand' : 'text-mute'">{{ $n }}</span>
                             <span class="num text-xl" :class="!logged && 'text-mute'" x-text="timed ? (dur ? mins + ' min' : secs + ' s') : (weight ?? '–')"></span>
                             <span class="num text-xl" :class="!logged && 'text-mute'"><span x-show="!timed" x-text="reps ?? '–'"></span><span x-show="!timed && logged && rir !== null && !fail" class="ml-1 text-xs text-mute" x-text="'@' + rir"></span><span x-show="fail" class="ml-1 text-xs text-rose">failed</span></span>
-                            <span class="grid size-10 place-items-center rounded-xl" :class="logged ? (queued ? 'bg-amber/20 text-amber' : 'bg-brand/15 text-brand') : 'bg-base text-mute'">
+                            <span class="grid size-10 place-items-center rounded-xl" :title="queued ? 'Saved on this phone – waiting to sync' : ''"
+                                  :class="logged ? (queued && !$store.net.syncing ? 'bg-amber/20 text-amber' : 'bg-brand/15 text-brand') : 'bg-base text-mute'">
                                 <template x-if="logged && !queued"><x-icon name="check" class="size-5" /></template>
-                                <template x-if="queued"><x-icon name="clock" class="size-5" /></template>
+                                <template x-if="queued && $store.net.syncing"><x-icon name="check" class="size-5 animate-pulse opacity-60" /></template>
+                                <template x-if="queued && !$store.net.syncing"><x-icon name="clock" class="size-5" /></template>
                                 <template x-if="!logged"><x-icon name="edit" class="size-4" /></template>
                             </span>
                         </button>
@@ -262,6 +283,22 @@
                 </div>
             </div>
         </div>
+    @else
+        {{-- Offline: the server can't start the rest timer, so the phone runs one until the set syncs. --}}
+        <div wire:key="rest-local" x-data="restTimer(null, 90)" x-show="running" x-cloak
+             x-on:pt-rest-local.window="total = $event.detail.seconds; end = $event.detail.from + window.ptClock.offset + total * 1000; fired = false"
+             x-on:pt-synced.window="end = null"
+             class="fixed inset-x-3 bottom-24 z-40 mx-auto max-w-md lg:bottom-6">
+            <div class="overflow-hidden rounded-2xl border border-line-2 bg-raise/95 shadow-2xl shadow-black/60 backdrop-blur">
+                <div class="h-1 bg-base"><div class="h-full bg-brand transition-all duration-300" :style="'width:' + (pct * 100) + '%'"></div></div>
+                <div class="flex items-center gap-3 px-4 py-3">
+                    <div class="flex-1"><p class="text-[10px] uppercase tracking-wider text-mute" x-text="left > 0 ? 'Rest · offline' : 'Go!'"></p><p class="num text-4xl leading-none" :class="left <= 10 ? 'text-brand' : ''" x-text="text"></p></div>
+                    <button type="button" x-on:click="end -= 15000" class="btn-ghost h-11 px-3 text-sm">−15</button>
+                    <button type="button" x-on:click="end += 30000" class="btn-ghost h-11 px-3 text-sm">+30</button>
+                    <button type="button" x-on:click="end = null" class="btn-primary h-11 px-4 text-sm">Skip</button>
+                </div>
+            </div>
+        </div>
     @endif
 
     {{-- Sheets: replace / skip / add --}}
@@ -350,7 +387,7 @@
                 <div class="mt-4"><div class="flex justify-between"><span class="label">Knee pain (worst today)</span><span class="num text-base" :class="knee > 3 ? 'text-rose' : ''" x-text="knee + '/10'"></span></div>
                     <input type="range" min="0" max="10" x-model.number="knee" class="w-full accent-brand"></div>
                 <textarea x-model="n" rows="3" placeholder="Anything Claude should know? Sleep, pumps, busy gym, PR feelings…" class="field mt-4 text-sm"></textarea>
-                <button type="button" class="btn-primary btn-lg mt-4 w-full" x-on:click="ptQueue.flush($wire).then(() => $wire.finish(rating, energy, knee, n))">Save workout</button>
+                <button type="button" class="btn-primary btn-lg mt-4 w-full" x-on:click="ptQueue.flush().then((ok) => ok ? $wire.finish(rating, energy, knee, n) : $dispatch('toast', { message: 'Some sets are still on this phone – connect to the internet to save the workout.', kind: 'error' }))">Save workout</button>
             </div>
         </div>
     </template>

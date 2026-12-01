@@ -15,6 +15,8 @@
         @endif
     </header>
 
+    <x-install-app variant="banner" />
+
     {{-- Program progress bar --}}
     <div class="card card-pad">
         <div class="mb-2 flex items-center justify-between text-xs text-dim">

@@ -70,17 +70,7 @@ class Tracker extends Component
 
     public function logSet(int $seId, int $n, array $data, WorkoutService $workouts): array
     {
-        $se = $this->se($seId);
-        $clean = [
-            'weight' => isset($data['weight']) && $data['weight'] !== '' ? (float) $data['weight'] : null,
-            'reps' => isset($data['reps']) && $data['reps'] !== '' ? (int) $data['reps'] : null,
-            'duration_seconds' => isset($data['duration_seconds']) && $data['duration_seconds'] !== '' ? (int) $data['duration_seconds'] : null,
-            'rir' => isset($data['rir']) && $data['rir'] !== '' ? (float) $data['rir'] : null,
-            'is_failure' => (bool) ($data['is_failure'] ?? false),
-            'technique' => $data['technique'] ?? null,
-            'knee_pain' => isset($data['knee_pain']) && $data['knee_pain'] !== '' ? (int) $data['knee_pain'] : null,
-        ];
-        $workouts->logSet($se, $n, $clean);
+        $workouts->logSet($this->se($seId), $n, $workouts->cleanSetData($data));
 
         return ['ok' => true];
     }

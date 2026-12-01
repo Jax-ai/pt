@@ -1,9 +1,13 @@
 <?php
 
 use App\Http\Controllers\MediaController;
+use App\Http\Controllers\ServiceWorkerController;
+use App\Http\Controllers\SetSyncController;
 use App\Livewire;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Route;
+
+Route::get('/sw.js', ServiceWorkerController::class)->name('service-worker');
 
 Route::livewire('/login', Livewire\Auth\Login::class)->middleware('guest')->name('login');
 
@@ -36,4 +40,6 @@ Route::middleware('auth')->group(function () {
 
     Route::get('/media/photos/{photo}', [MediaController::class, 'photo'])->name('media.photo');
     Route::get('/media/scans/{scan}/{index}', [MediaController::class, 'scan'])->name('media.scan');
+
+    Route::post('/sync/sets', SetSyncController::class)->name('sync.sets');
 });

@@ -9,6 +9,7 @@ use App\Models\PlannedWorkout;
 use App\Models\SessionExercise;
 use App\Models\SetLog;
 use App\Models\WorkoutSession;
+use Carbon\CarbonInterface;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -62,9 +63,36 @@ class WorkoutService
         });
     }
 
-    public function logSet(SessionExercise $se, int $setNumber, array $data): SetLog
+    /**
+     * Normalises a set as sent by the phone (strings from inputs, missing keys) into storable values.
+     *
+     * @param  array<string, mixed>  $data
+     * @return array{weight: ?float, reps: ?int, duration_seconds: ?int, rir: ?float, is_failure: bool, technique: ?string, knee_pain: ?int}
+     */
+    public function cleanSetData(array $data): array
+    {
+        $present = fn (string $key): bool => isset($data[$key]) && $data[$key] !== '';
+
+        return [
+            'weight' => $present('weight') ? (float) $data['weight'] : null,
+            'reps' => $present('reps') ? (int) $data['reps'] : null,
+            'duration_seconds' => $present('duration_seconds') ? (int) $data['duration_seconds'] : null,
+            'rir' => $present('rir') ? (float) $data['rir'] : null,
+            'is_failure' => (bool) ($data['is_failure'] ?? false),
+            'technique' => $data['technique'] ?? null,
+            'knee_pain' => $present('knee_pain') ? (int) $data['knee_pain'] : null,
+        ];
+    }
+
+    /**
+     * Saves a set. $completedAt is when the athlete actually did it: a set that was logged offline and
+     * synced minutes later keeps its real time, and the rest timer runs from then (or not at all if it is over).
+     */
+    public function logSet(SessionExercise $se, int $setNumber, array $data, ?CarbonInterface $completedAt = null): SetLog
     {
         $wasDone = $se->status === 'done';
+        $session = $se->session;
+        $completedAt = $this->clampToSession($session, $completedAt);
         $set = SetLog::updateOrCreate(
             ['session_exercise_id' => $se->id, 'set_number' => $setNumber],
             [
@@ -76,7 +104,7 @@ class WorkoutService
                 'technique' => $data['technique'] ?? null,
                 'knee_pain' => $data['knee_pain'] ?? null,
                 'notes' => $data['notes'] ?? null,
-                'completed_at' => now(),
+                'completed_at' => $completedAt,
             ],
         );
 
@@ -92,7 +120,6 @@ class WorkoutService
             return $set;
         }
 
-        $session = $se->session;
         $done = $se->sets()->whereNotNull('completed_at')->count();
         $rest = $se->rest_seconds ?? $se->exercise->defaultRest();
 
@@ -101,7 +128,7 @@ class WorkoutService
         $partnerPending = $partner && $partner->sets()->whereNotNull('completed_at')->count() < $done;
 
         if ($done >= $se->target_sets) {
-            $se->update(['status' => 'done', 'completed_at' => now()]);
+            $se->update(['status' => 'done', 'completed_at' => $completedAt]);
             if ($partnerPending) {
                 $session->update(['current_session_exercise_id' => $partner->id]);
             } elseif ($session->current_session_exercise_id === $se->id || $partner) {
@@ -111,11 +138,27 @@ class WorkoutService
             $session->update(['current_session_exercise_id' => $partner->id]);
         }
 
-        if ($rest > 0 && ! $partnerPending) {
-            $session->update(['rest_started_at' => now(), 'rest_ends_at' => now()->addSeconds($rest)]);
+        $restEndsAt = $completedAt->copy()->addSeconds($rest);
+        if ($rest > 0 && ! $partnerPending && $restEndsAt->isFuture()) {
+            $session->update(['rest_started_at' => $completedAt, 'rest_ends_at' => $restEndsAt]);
         }
 
         return $set;
+    }
+
+    /** A client timestamp is trusted only within the session: never before it started, never in the future. */
+    private function clampToSession(WorkoutSession $session, ?CarbonInterface $at): CarbonInterface
+    {
+        $now = now();
+        if (! $at || $at->greaterThan($now)) {
+            return $now;
+        }
+        if ($session->started_at && $at->lessThan($session->started_at)) {
+            return $session->started_at->copy();
+        }
+
+        // Stored as local wall-clock time, so the instant must be expressed in the app's timezone.
+        return $at->copy()->setTimezone($now->getTimezone());
     }
 
     public function unlogSet(SessionExercise $se, int $setNumber): void

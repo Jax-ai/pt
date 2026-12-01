@@ -1,6 +1,8 @@
 <div class="space-y-5">
     <header class="pt-2"><p class="eyebrow">Connections & account</p><h1 class="mt-1 font-display text-4xl tracking-tight sm:text-5xl">Settings</h1></header>
 
+    <x-install-app />
+
     <section class="card card-pad space-y-3">
         <div><p class="font-semibold">Appearance</p><p class="text-sm text-dim">Auto follows your phone's light/dark setting.</p></div>
         <x-theme-switch />

@@ -1,5 +1,6 @@
 <div class="space-y-5">
     <header class="pt-2"><h1 class="font-display text-4xl tracking-tight sm:text-5xl">More</h1></header>
+    <x-install-app />
     <x-theme-switch />
     <div class="card divide-y divide-line overflow-hidden">
         @foreach ([
