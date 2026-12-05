@@ -25,6 +25,7 @@ class WorkoutService
         if ($existing = WorkoutSession::active()) {
             return $existing;
         }
+        $gymId = $gymId && Gym::whereKey($gymId)->exists() ? $gymId : null;
 
         return DB::transaction(function () use ($planned, $gymId, $bodyweight, $title) {
             $today = $this->program->today();
@@ -67,7 +68,7 @@ class WorkoutService
      * Normalises a set as sent by the phone (strings from inputs, missing keys) into storable values.
      *
      * @param  array<string, mixed>  $data
-     * @return array{weight: ?float, reps: ?int, duration_seconds: ?int, rir: ?float, is_failure: bool, technique: ?string, knee_pain: ?int}
+     * @return array{weight: ?float, reps: ?int, duration_seconds: ?int, rir: ?float, is_failure: bool, technique: ?string, pain: ?int}
      */
     public function cleanSetData(array $data): array
     {
@@ -80,7 +81,7 @@ class WorkoutService
             'rir' => $present('rir') ? (float) $data['rir'] : null,
             'is_failure' => (bool) ($data['is_failure'] ?? false),
             'technique' => $data['technique'] ?? null,
-            'knee_pain' => $present('knee_pain') ? (int) $data['knee_pain'] : null,
+            'pain' => $present('pain') ? (int) $data['pain'] : ($present('knee_pain') ? (int) $data['knee_pain'] : null),
         ];
     }
 
@@ -102,7 +103,7 @@ class WorkoutService
                 'rir' => $data['rir'] ?? null,
                 'is_failure' => (bool) ($data['is_failure'] ?? false),
                 'technique' => $data['technique'] ?? null,
-                'knee_pain' => $data['knee_pain'] ?? null,
+                'pain' => $data['pain'] ?? null,
                 'notes' => $data['notes'] ?? null,
                 'completed_at' => $completedAt,
             ],
@@ -111,8 +112,8 @@ class WorkoutService
         if ($setNumber > $se->target_sets) {
             $se->update(['target_sets' => $setNumber]);
         }
-        if (isset($data['knee_pain'])) {
-            $se->update(['knee_pain' => max((int) $se->knee_pain, (int) $data['knee_pain'])]);
+        if (isset($data['pain'])) {
+            $se->update(['pain' => max((int) $se->pain, (int) $data['pain'])]);
         }
 
         // Editing an earlier set (or a retried request from the offline queue) must not move the session on.
@@ -297,7 +298,7 @@ class WorkoutService
         $summary = $this->summarise($session);
         $session->update([
             'status' => 'completed', 'finished_at' => now(), 'rest_ends_at' => null, 'rest_started_at' => null,
-            'rating' => $data['rating'] ?? null, 'energy' => $data['energy'] ?? null, 'knee_pain' => $data['knee_pain'] ?? null,
+            'rating' => $data['rating'] ?? null, 'energy' => $data['energy'] ?? null, 'pain' => $data['pain'] ?? null,
             'notes' => $data['notes'] ?? null, 'summary' => $summary,
         ]);
         // Unstarted exercises count as skipped so the log is honest.

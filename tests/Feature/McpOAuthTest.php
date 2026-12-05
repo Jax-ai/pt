@@ -52,7 +52,7 @@ class McpOAuthTest extends PtTestCase
         ]);
 
         // Not signed in → PT login page.
-        $this->get('/oauth/authorize?'.$query)->assertRedirect('/login');
+        $this->signOut()->get('/oauth/authorize?'.$query)->assertRedirect('/login');
 
         // Signed in → consent screen.
         $page = $this->actingAs($this->user)->get('/oauth/authorize?'.$query)

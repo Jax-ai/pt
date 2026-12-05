@@ -9,7 +9,7 @@ use App\Services\ProgramService;
 use Livewire\Attributes\Title;
 use Livewire\Component;
 
-#[Title('100-day program')]
+#[Title('Program')]
 class Program extends Component
 {
     public function render(ProgramService $program)
@@ -18,11 +18,14 @@ class Program extends Component
         $done = WorkoutSession::where('status', 'completed')->get()->keyBy(fn ($s) => $s->date->toDateString());
 
         return view('livewire.program', [
+            'hasProgram' => $program->hasProgram(),
             'phases' => Phase::orderBy('start_day')->get(),
             'workouts' => $workouts,
             'done' => $done,
             'start' => $program->start(),
+            'end' => $program->endDate(),
+            'totalDays' => $program->totalDays(),
             'today' => $program->today()->toDateString(),
-        ]);
+        ])->title($program->hasProgram() ? $program->totalDays().'-day program' : 'Program');
     }
 }

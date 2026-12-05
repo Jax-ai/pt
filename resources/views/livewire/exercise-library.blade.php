@@ -22,7 +22,7 @@
                     <p class="mt-0.5 text-xs capitalize text-mute">{{ $ex->muscleLabel() }}</p>
                     <div class="mt-2 flex flex-wrap gap-1">
                         @if ($inProgram->contains($ex->id))<span class="chip-brand text-[10px]">Program</span>@endif
-                        @if ($ex->knee_sensitive)<span class="chip-amber text-[10px]">Knee</span>@endif
+                        <x-joint-chips :exercise="$ex" short class="text-[10px]" />
                         @if ($ex->source === 'claude')<span class="chip-violet text-[10px]">Claude</span>@endif
                     </div>
                 </div>

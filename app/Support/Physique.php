@@ -52,10 +52,30 @@ final class Physique
         10 => 'Open bodybuilding – maximum size',
     ];
 
+    /**
+     * The same scale for women: levels are relative to women's muscle potential, so a 5 is an athletic woman.
+     *
+     * @var array<int, string>
+     */
+    public const SCALE_FEMALE = [
+        1 => 'Untrained, very little muscle',
+        2 => 'Lean beginner – muscle barely shows',
+        3 => 'Recreational lifter – some tone',
+        4 => 'Fit – toned, clearly trained',
+        5 => 'Athletic – several solid years of training',
+        6 => 'Very well developed – stands out in a gym',
+        7 => 'Bikini / fitness competitor',
+        8 => 'Wellness / Figure – top natural, near natural limit',
+        9 => 'Women\'s Physique – beyond most natural potential',
+        10 => 'Women\'s bodybuilding – maximum size',
+    ];
+
     /** Most natural lifters top out around this level. */
     public const NATURAL_LIMIT = 8.0;
 
     public const DEFAULT_TARGET = 'mens_physique';
+
+    public const DEFAULT_TARGET_FEMALE = 'athletic';
 
     /**
      * Physique tiers, from very lean to stage bodybuilding. Levels are per muscle on the 1–10 scale.
@@ -89,6 +109,65 @@ final class Physique
         ]],
     ];
 
+    /**
+     * Women's physique tiers, from very lean to Women's Physique. Levels are on the women's scale (SCALE_FEMALE).
+     *
+     * @var array<string, array{label: string, short: string, description: string, levels: array<string, float>}>
+     */
+    public const TIERS_FEMALE = [
+        'lean' => ['label' => 'Lean', 'short' => 'Lean', 'description' => 'Slim and untrained – low body fat but little muscle.', 'levels' => [
+            'traps' => 1.8, 'front_delts' => 2, 'side_delts' => 1.8, 'rear_delts' => 1.8, 'chest' => 1.8, 'biceps' => 2, 'triceps' => 2, 'forearms' => 2.2,
+            'lats' => 1.8, 'upper_back' => 2, 'lower_back' => 2.2, 'abs' => 2.8, 'obliques' => 2.2, 'glutes' => 2.2, 'quads' => 2.5, 'hamstrings' => 2.2, 'adductors' => 2.2, 'calves' => 2.5,
+        ]],
+        'fit' => ['label' => 'Toned', 'short' => 'Toned', 'description' => 'Recreational lifter – toned arms and legs, some shape to the glutes and shoulders.', 'levels' => [
+            'traps' => 3.2, 'front_delts' => 3.8, 'side_delts' => 3.8, 'rear_delts' => 3.4, 'chest' => 3.2, 'biceps' => 3.5, 'triceps' => 3.6, 'forearms' => 3.4,
+            'lats' => 3.6, 'upper_back' => 3.6, 'lower_back' => 3.8, 'abs' => 4, 'obliques' => 3.4, 'glutes' => 4.2, 'quads' => 4, 'hamstrings' => 3.8, 'adductors' => 3.6, 'calves' => 3.8,
+        ]],
+        'athletic' => ['label' => 'Athletic', 'short' => 'Athletic', 'description' => 'Several solid years of training – strong, lean and balanced, with shapely shoulders, back and glutes.', 'levels' => [
+            'traps' => 4.6, 'front_delts' => 5.2, 'side_delts' => 5.4, 'rear_delts' => 5, 'chest' => 4.5, 'biceps' => 5, 'triceps' => 5.2, 'forearms' => 4.8,
+            'lats' => 5.4, 'upper_back' => 5.2, 'lower_back' => 5.2, 'abs' => 5.5, 'obliques' => 4.5, 'glutes' => 5.8, 'quads' => 5.5, 'hamstrings' => 5.3, 'adductors' => 5, 'calves' => 5,
+        ]],
+        'bikini' => ['label' => 'Bikini', 'short' => 'Bikini', 'description' => 'Bikini stage – lean and toned rather than muscular: round glutes, capped shoulders, small waist, little visible separation.', 'levels' => [
+            'traps' => 4.5, 'front_delts' => 6, 'side_delts' => 6.5, 'rear_delts' => 6, 'chest' => 4.5, 'biceps' => 5, 'triceps' => 5.5, 'forearms' => 4.5,
+            'lats' => 6.2, 'upper_back' => 6, 'lower_back' => 5.8, 'abs' => 6.8, 'obliques' => 5, 'glutes' => 7.2, 'quads' => 5.8, 'hamstrings' => 6, 'adductors' => 5.5, 'calves' => 5.2,
+        ]],
+        'wellness' => ['label' => 'Wellness', 'short' => 'Wellness', 'description' => 'Wellness stage – the most lower-body muscle of the women\'s classes: very full glutes and thighs, athletic upper body, small waist.', 'levels' => [
+            'traps' => 5, 'front_delts' => 6.5, 'side_delts' => 6.8, 'rear_delts' => 6.5, 'chest' => 5, 'biceps' => 5.8, 'triceps' => 6, 'forearms' => 5,
+            'lats' => 6.8, 'upper_back' => 6.8, 'lower_back' => 6.5, 'abs' => 7, 'obliques' => 5.5, 'glutes' => 8.5, 'quads' => 8, 'hamstrings' => 7.8, 'adductors' => 7.5, 'calves' => 6.5,
+        ]],
+        'figure' => ['label' => 'Figure', 'short' => 'Figure', 'description' => 'Figure stage – a V-taper: wide shoulders and back, full but balanced legs, visible muscle separation.', 'levels' => [
+            'traps' => 6.2, 'front_delts' => 7.5, 'side_delts' => 8, 'rear_delts' => 7.5, 'chest' => 6.2, 'biceps' => 7, 'triceps' => 7.2, 'forearms' => 6,
+            'lats' => 8, 'upper_back' => 7.8, 'lower_back' => 7.2, 'abs' => 7.8, 'obliques' => 5.8, 'glutes' => 7.8, 'quads' => 7.8, 'hamstrings' => 7.5, 'adductors' => 7, 'calves' => 7,
+        ]],
+        'womens_physique' => ['label' => 'Women\'s Physique', 'short' => 'Physique', 'description' => 'Women\'s Physique stage – muscular and conditioned head to toe (beyond most natural lifters).', 'levels' => [
+            'traps' => 8.2, 'front_delts' => 9, 'side_delts' => 9.2, 'rear_delts' => 9, 'chest' => 8.2, 'biceps' => 8.8, 'triceps' => 8.8, 'forearms' => 8,
+            'lats' => 9.2, 'upper_back' => 9, 'lower_back' => 8.6, 'abs' => 8.6, 'obliques' => 6.8, 'glutes' => 9, 'quads' => 9, 'hamstrings' => 8.8, 'adductors' => 8.5, 'calves' => 8.4,
+        ]],
+    ];
+
+    /** @return array<int, string> the development scale for this sex */
+    public static function scale(?string $sex): array
+    {
+        return $sex === 'female' ? self::SCALE_FEMALE : self::SCALE;
+    }
+
+    /** @return array<string, array{label: string, short: string, description: string, levels: array<string, float>}> */
+    public static function tiers(?string $sex): array
+    {
+        return $sex === 'female' ? self::TIERS_FEMALE : self::TIERS;
+    }
+
+    public static function defaultTarget(?string $sex): string
+    {
+        return $sex === 'female' ? self::DEFAULT_TARGET_FEMALE : self::DEFAULT_TARGET;
+    }
+
+    /** @return list<string> every tier key, both sexes */
+    public static function allTierKeys(): array
+    {
+        return array_values(array_unique(array_merge(array_keys(self::TIERS), array_keys(self::TIERS_FEMALE))));
+    }
+
     /** Relative linear size of a muscle at a level (level 5 = 1.0). The 3D model scales muscle thickness by this. */
     public static function size(float $level): float
     {
@@ -102,10 +181,12 @@ final class Physique
 
     /**
      * Uniform level estimated from a body scan's fat-free mass index, used until the muscles are rated from photos.
-     * FFMI ≈ 17 untrained, 20 trained, 22 very well developed, ~25 natural limit.
+     * Men: FFMI ≈ 17 untrained, 20 trained, 22 very well developed, ~25 natural limit. Women sit about 4 points lower.
      */
-    public static function levelFromFfmi(float $ffmi): float
+    public static function levelFromFfmi(float $ffmi, ?string $sex = null): float
     {
+        $ffmi += $sex === 'female' ? 4 : 0;
+
         return self::clamp(match (true) {
             $ffmi <= 17 => 1 + ($ffmi - 15) * 0.5,
             $ffmi <= 22 => 2 + ($ffmi - 17) * 0.9,
@@ -127,9 +208,11 @@ final class Physique
         return null;
     }
 
-    public static function tier(string $key): array
+    public static function tier(string $key, ?string $sex = null): array
     {
-        return self::TIERS[$key] ?? self::TIERS[self::DEFAULT_TARGET];
+        $tiers = self::tiers($sex);
+
+        return $tiers[$key] ?? $tiers[self::defaultTarget($sex)];
     }
 
     /**

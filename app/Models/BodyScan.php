@@ -2,10 +2,15 @@
 
 namespace App\Models;
 
+use App\Casts\DateOnly;
+use App\Models\Concerns\BelongsToAthlete;
+use App\Support\CurrentAthlete;
 use Illuminate\Database\Eloquent\Model;
 
 class BodyScan extends Model
 {
+    use BelongsToAthlete;
+
     /** Scan fields: key => [label, unit]. */
     public const FIELDS = [
         'score' => ['Body score', '/100'],
@@ -36,7 +41,7 @@ class BodyScan extends Model
 
     protected function casts(): array
     {
-        $casts = ['date' => \App\Casts\DateOnly::class, 'segmental' => 'array', 'screenshots' => 'array', 'analysis_data' => 'array'];
+        $casts = ['date' => DateOnly::class, 'segmental' => 'array', 'screenshots' => 'array', 'analysis_data' => 'array'];
         foreach (array_keys(self::FIELDS) as $f) {
             if (! in_array($f, ['score', 'bmr'], true)) {
                 $casts[$f] = 'float';
@@ -51,11 +56,17 @@ class BodyScan extends Model
         return $this->ecw && $this->tbw ? round($this->ecw / $this->tbw, 3) : null;
     }
 
+    /** Fat-free mass index: FFM ÷ height² (needs the athlete's height). */
     public function ffmi(): ?float
     {
-        $h = config('pt.athlete.height_cm') / 100;
+        $athlete = app(CurrentAthlete::class)->user();
+        $height = ($athlete && $athlete->id === $this->user_id ? $athlete : $this->user)?->height_cm;
+        if (! $this->ffm || ! $height) {
+            return null;
+        }
+        $h = $height / 100;
 
-        return $this->ffm ? round($this->ffm / ($h * $h), 1) : null;
+        return round($this->ffm / ($h * $h), 1);
     }
 
     public function screenshotUrls(): array

@@ -5,6 +5,7 @@ namespace App\Mcp\Tools;
 use App\Models\Exercise;
 use App\Models\PlannedWorkout;
 use App\Models\WorkoutSession;
+use App\Support\CurrentAthlete;
 
 /** Compact, Claude-friendly representations of models. */
 class Presenter
@@ -38,16 +39,16 @@ class Presenter
             'session_id' => $s->id, 'date' => $s->date->toDateString(), 'title' => $s->title, 'status' => $s->status,
             'planned_for' => $s->plannedWorkout && ! $s->plannedWorkout->date->isSameDay($s->date) ? $s->plannedWorkout->date->toDateString() : null,
             'gym' => $s->gym?->name, 'bodyweight' => $s->bodyweight, 'duration_min' => $s->durationMinutes(),
-            'difficulty_1_5' => $s->rating, 'energy_1_5' => $s->energy, 'knee_pain_0_10' => $s->knee_pain, 'notes' => $s->notes,
+            'difficulty_1_5' => $s->rating, 'energy_1_5' => $s->energy, 'pain_0_10' => $s->pain, 'notes' => $s->notes,
             'summary' => $s->summary,
             'exercises' => $s->exercises->map(fn ($se) => array_filter([
                 'order' => $se->position, 'exercise' => $se->exercise->slug, 'name' => $se->exercise->name, 'status' => $se->status,
                 'target' => $se->prescription().($se->target_rir ? ' @RIR '.$se->target_rir : '').($se->target_weight ? ' @ '.$se->target_weight.'kg' : ''),
                 'replaced' => $se->replacedExercise?->slug, 'replacement_reason' => $se->replacement_reason, 'replacement_notes' => $se->replacement_notes,
-                'skip_reason' => $se->skip_reason, 'knee_pain' => $se->knee_pain, 'feedback' => $se->feedback,
+                'skip_reason' => $se->skip_reason, 'pain' => $se->pain, 'feedback' => $se->feedback,
                 'sets' => $sets ? $se->sets->map(fn ($x) => array_filter([
                     'set' => $x->set_number, 'kg' => $x->weight, 'reps' => $x->reps, 'seconds' => $x->duration_seconds, 'rir' => $x->rir,
-                    'failed' => $x->is_failure ?: null, 'knee' => $x->knee_pain, 'e1rm' => $x->e1rm(),
+                    'failed' => $x->is_failure ?: null, 'pain' => $x->pain, 'e1rm' => $x->e1rm(),
                 ], fn ($v) => $v !== null))->values() : $se->sets->count(),
             ], fn ($v) => $v !== null && $v !== []))->values(),
         ], fn ($v) => $v !== null);
@@ -58,9 +59,17 @@ class Presenter
         $base = [
             'slug' => $e->slug, 'name' => $e->name, 'primary' => $e->primary_muscles, 'secondary' => $e->secondary_muscles,
             'equipment' => $e->equipment, 'mechanic' => $e->mechanic, 'region' => $e->region, 'load' => $e->load_type, 'measure' => $e->measure,
-            'knee_sensitive' => $e->knee_sensitive, 'alternatives' => $e->alternatives, 'has_demo' => ! empty($e->images),
+            'joints' => array_keys($e->joints ?? []) ?: null, 'alternatives' => $e->alternatives, 'has_demo' => ! empty($e->images),
         ];
+        if ($athlete = app(CurrentAthlete::class)->user()) {
+            $base['for_athlete'] = array_filter([
+                'loads_limited_joints' => array_keys($athlete->stressedJoints($e)) ?: null,
+                'cap_kg' => $athlete->capFor($e)['kg'] ?? null,
+                'avoid' => $athlete->avoidsExercise($e) ? true : null,
+            ], fn ($v) => $v !== null) ?: null;
+        }
+        $base = array_filter($base, fn ($v) => $v !== null);
 
-        return $full ? $base + ['instructions' => $e->instructions, 'cues' => $e->cues, 'mistakes' => $e->mistakes, 'knee_notes' => $e->knee_notes, 'video_url' => $e->video_url, 'source' => $e->source] : $base;
+        return $full ? $base + ['instructions' => $e->instructions, 'cues' => $e->cues, 'mistakes' => $e->mistakes, 'joint_notes' => $e->joints, 'video_url' => $e->video_url, 'source' => $e->source] : $base;
     }
 }

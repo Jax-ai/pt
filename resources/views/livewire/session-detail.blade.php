@@ -1,4 +1,10 @@
-@php use App\Support\Format; $sum = $s->summary ?? []; @endphp
+@php
+    use App\Support\Format;
+    use App\Support\Joints;
+    use App\Support\SwapReasons;
+    $sum = $s->summary ?? [];
+    $athlete = auth()->user();
+@endphp
 <div class="space-y-5">
     <a href="{{ route('history') }}" wire:navigate class="btn-quiet -ml-3 mt-2"><x-icon name="chevron-left" class="size-4" /> History</a>
     @if ($finished)
@@ -91,8 +97,8 @@
                         <p class="text-xs text-mute">Target {{ $se->prescription() }}{{ $se->target_rir ? ' @ RIR '.$se->target_rir : '' }}</p></div>
                     @if ($se->status === 'skipped')<span class="chip">Skipped</span>@endif
                 </div>
-                @if ($se->replaced_exercise_id)<p class="mt-2 text-xs text-sky">Swapped from {{ $se->replacedExercise?->name }} – {{ config('pt.replacement_reasons')[$se->replacement_reason] ?? $se->replacement_reason }}{{ $se->replacement_notes ? ': '.$se->replacement_notes : '' }}</p>@endif
-                @if ($se->skip_reason)<p class="mt-2 text-xs text-mute">Reason: {{ config('pt.replacement_reasons')[$se->skip_reason] ?? $se->skip_reason }}</p>@endif
+                @if ($se->replaced_exercise_id)<p class="mt-2 text-xs text-sky">Swapped from {{ $se->replacedExercise?->name }} – {{ SwapReasons::label($se->replacement_reason) }}{{ $se->replacement_notes ? ': '.$se->replacement_notes : '' }}</p>@endif
+                @if ($se->skip_reason)<p class="mt-2 text-xs text-mute">Reason: {{ SwapReasons::label($se->skip_reason) }}</p>@endif
                 @if ($se->sets->isNotEmpty())
                     <div class="mt-3 flex flex-wrap gap-2">
                         @foreach ($se->sets as $set)
@@ -100,7 +106,7 @@
                         @endforeach
                     </div>
                 @endif
-                @if ($se->knee_pain)<p class="mt-2 text-xs {{ $se->knee_pain > 3 ? 'text-rose' : 'text-amber' }}">Knee {{ $se->knee_pain }}/10</p>@endif
+                @if ($se->pain)<p class="mt-2 text-xs {{ $se->pain > $athlete->painLimit() ? 'text-rose' : 'text-amber' }}">{{ collect($athlete->stressedJoints($se->exercise))->keys()->map(fn ($j) => Joints::label($j))->implode(' / ') ?: ($athlete->painShortLabel() ?? 'Pain') }} {{ $se->pain }}/10</p>@endif
                 @if ($se->feedback)<p class="mt-2 text-xs text-dim">“{{ $se->feedback }}”</p>@endif
             </div>
           @endforeach
@@ -109,7 +115,10 @@
     </section>
     @if ($s->notes || $s->rating)
         <section class="card card-pad text-sm text-dim">
-            @if ($s->rating)<p>Difficulty {{ $s->rating }}/5 · Energy {{ $s->energy ?? '–' }}/5 · Knee {{ $s->knee_pain ?? '–' }}/10</p>@endif
+            @if ($s->rating)
+                @php $painNote = $athlete->painShortLabel() || $s->pain !== null ? ' · '.($athlete->painShortLabel() ?? 'Pain').' '.($s->pain ?? '–').'/10' : ''; @endphp
+                <p>Difficulty {{ $s->rating }}/5 · Energy {{ $s->energy ?? '–' }}/5{{ $painNote }}</p>
+            @endif
             @if ($s->notes)<p class="mt-2">{{ $s->notes }}</p>@endif
         </section>
     @endif

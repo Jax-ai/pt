@@ -5,6 +5,7 @@ namespace App\Services\Strava;
 use App\Models\StravaAccount;
 use App\Models\User;
 use App\Models\WorkoutSession;
+use App\Support\CurrentAthlete;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Str;
 
@@ -195,10 +196,18 @@ class StravaService
      */
     public function handleWebhookEvent(array $event): void
     {
-        $account = StravaAccount::where('athlete_id', $event['owner_id'] ?? 0)->first();
-        if (! $account) {
+        $account = StravaAccount::with('user')->where('athlete_id', $event['owner_id'] ?? 0)->first();
+        if (! $account?->user) {
             return;
         }
+
+        // Webhooks arrive without a signed-in user: work as the athlete who owns this Strava account.
+        app(CurrentAthlete::class)->as($account->user, fn () => $this->handleAccountEvent($account, $event));
+    }
+
+    /** @param  array<string, mixed>  $event */
+    private function handleAccountEvent(StravaAccount $account, array $event): void
+    {
         $type = $event['object_type'] ?? null;
         $aspect = $event['aspect_type'] ?? null;
         $objectId = (string) ($event['object_id'] ?? '');

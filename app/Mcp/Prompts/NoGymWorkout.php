@@ -26,7 +26,7 @@ class NoGymWorkout extends Prompt
         I can't get to my gym today. Equipment available: {$eq}.
         1. get_overview to see today's planned session, the phase (RIR, set rules) and which muscles were trained recently.
         2. list_exercises (filter by equipment) to pick library exercises. If something essential is missing, add it with upsert_exercise (with clear instructions and cues).
-        3. Build a session that hits the same muscles and intent as today's plan, matched to the phase's RIR and set counts, knee-friendly (no deep loaded knee flexion above 3/10 pain), using higher reps / slower tempo / myo-reps to compensate for lighter loads.
+        3. Build a session that hits the same muscles and intent as today's plan, matched to the phase's RIR and set counts, respecting my limitations (get_overview athlete.limitations: skip avoided lifts, go easy on limited joints), using higher reps / slower tempo / myo-reps to compensate for lighter loads.
         4. Save it with set_workout for today, with notes explaining the swaps. If I have this setup often, offer to save it as a gym with upsert_gym.
         TXT);
     }

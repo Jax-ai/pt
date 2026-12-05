@@ -2,15 +2,19 @@
 
 namespace App\Models;
 
+use App\Casts\DateOnly;
+use App\Models\Concerns\BelongsToAthlete;
 use Illuminate\Database\Eloquent\Model;
 
 class Phase extends Model
 {
+    use BelongsToAthlete;
+
     protected $guarded = [];
 
     protected function casts(): array
     {
-        return ['start_date' => \App\Casts\DateOnly::class, 'end_date' => \App\Casts\DateOnly::class, 'is_deload' => 'boolean'];
+        return ['start_date' => DateOnly::class, 'end_date' => DateOnly::class, 'is_deload' => 'boolean', 'recovery_cycle_days' => 'array'];
     }
 
     public function rirRange(): array

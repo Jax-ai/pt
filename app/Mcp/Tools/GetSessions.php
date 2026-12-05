@@ -9,7 +9,7 @@ use Laravel\Mcp\Response;
 use Laravel\Mcp\Server\Attributes\Description;
 use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
 
-#[Description('Logged workout sessions with every set (kg, reps, RIR, failure, knee pain, e1RM), swaps with reasons, skips, per-exercise notes, and session difficulty/energy/notes. Use it to apply the progression rules and review training.')]
+#[Description('Logged workout sessions with every set (kg, reps, RIR, failure, joint pain, e1RM), swaps with reasons, skips, per-exercise notes, and session difficulty/energy/notes. Use it to apply the progression rules and review training.')]
 #[IsReadOnly]
 class GetSessions extends BaseTool
 {

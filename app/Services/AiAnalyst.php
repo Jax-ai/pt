@@ -6,6 +6,9 @@ use Anthropic\Client;
 use App\Models\BodyScan;
 use App\Models\PhotoAnalysis;
 use App\Models\ProgressPhoto;
+use App\Models\User;
+use App\Support\CurrentAthlete;
+use App\Support\Format;
 use App\Support\PhotoAlignment;
 use App\Support\Physique;
 use Illuminate\Support\Collection;
@@ -90,17 +93,19 @@ class AiAnalyst
         }
         $content[] = ['type' => 'text', 'text' => "Context (JSON):\n".json_encode($context, JSON_PRETTY_PRINT)];
 
-        $system = <<<'TXT'
-        You are an experienced physique coach reviewing progress photos for a natural lifter on a 100-day lean bulk
-        (goal: maximum lean size, gaining ~0.3 kg/week while staying around 13–15% body fat; long-term goal is physique stage prep).
+        $athlete = app(CurrentAthlete::class)->require();
+        $sex = $athlete->sex ?? 'male';
+        $system = 'You are an experienced physique coach reviewing progress photos for a natural '.($sex === 'female' ? 'female' : 'male')." lifter.\n"
+            .$this->athleteBrief($athlete)."\n"
+            .<<<'TXT'
         Assess what the photos actually show. Be specific and honest, never flattering. Visual body-fat estimates are rough,
         so give a range. Note photo conditions (lighting, distance, pose, pump) because they change how photos compare;
         do not read a lighting change as a physique change. Compare with the baseline when it is provided.
-        Score each visible region 1–10 for development relative to a competitive natural physique athlete.
-        Recommendations should be concrete changes to training or nutrition within the program's rules.
+        Score each visible region 1–10 for development relative to a well-trained natural athlete of the same sex.
+        Recommendations should be concrete changes to training or nutrition within the program's rules and the athlete's limitations.
         Also rate every muscle group for the 3D muscle map on this 1–10 scale (decimals allowed):
         TXT;
-        $system .= "\n".collect(Physique::SCALE)->map(fn ($label, $n) => "{$n} = {$label}")->implode("\n")
+        $system .= "\n".collect(Physique::scale($sex))->map(fn ($label, $n) => "{$n} = {$label}")->implode("\n")
             ."\nSet visible=false for muscles you cannot judge from these photos.";
 
         $region = ['type' => 'object', 'additionalProperties' => false, 'required' => ['region', 'score', 'change', 'notes'], 'properties' => [
@@ -200,6 +205,24 @@ class AiAnalyst
         }
     }
 
+    /** The athlete's goal, plan and limitations in a few lines, for system prompts. */
+    private function athleteBrief(User $athlete): string
+    {
+        $goal = $athlete->goalEnum();
+        $lines = ['Goal: '.$goal->label().' – '.$goal->description().' Planned change: '.Format::signed($athlete->weeklyRate(), 1).' kg/week.'];
+        if ($athlete->target_weight_min || $athlete->target_weight_max) {
+            $lines[] = 'Target weight: '.collect([$athlete->target_weight_min, $athlete->target_weight_max])->filter()->map(fn ($kg) => Format::kg($kg))->unique()->implode('–').' kg.';
+        }
+        foreach ($athlete->limitationList() as $limitation) {
+            $lines[] = 'Limitation – '.$limitation['label'].($limitation['notes'] ? ': '.$limitation['notes'] : '');
+        }
+        if ($athlete->coach_brief) {
+            $lines[] = 'Program brief: '.$athlete->coach_brief;
+        }
+
+        return implode("\n", $lines);
+    }
+
     /** Read the numbers off Technogym / Mywellness body-scan screenshots. */
     public function extractScan(array $absolutePaths): array
     {
@@ -226,8 +249,12 @@ class AiAnalyst
     {
         $schema = ['type' => 'object', 'additionalProperties' => false, 'required' => ['analysis'], 'properties' => ['analysis' => ['type' => 'string']]];
         $all = BodyScan::orderBy('date')->get()->map(fn ($s) => collect($s->only(array_merge(['date'], array_keys(BodyScan::FIELDS))))->filter(fn ($v) => $v !== null))->all();
+        $athlete = app(CurrentAthlete::class)->require();
         $r = $this->ask(
-            'You are a physique coach. Interpret body-composition scans for a natural lifter on a 100-day lean bulk (73 → 77–78 kg, 13–15% fat, +1–2 kg skeletal muscle). Plain language, 2 short paragraphs, then 3 bullet actions. Remember creatine raises body-water and lean readings.',
+            'You are a physique coach. Interpret body-composition scans for a natural '.($athlete->isFemale() ? 'female' : 'male')." lifter.\n"
+            .$this->athleteBrief($athlete)."\n"
+            .'Plain language, 2 short paragraphs, then 3 bullet actions. Remember creatine raises body-water and lean readings'
+            .($athlete->isFemale() ? ', and the menstrual cycle shifts body water (and so lean-mass readings) from week to week.' : '.'),
             [['type' => 'text', 'text' => "All scans (oldest first):\n".json_encode($all)."\n\nRule-based analysis of the latest scan:\n".json_encode($ruleAnalysis)]],
             $schema, 'medium');
 

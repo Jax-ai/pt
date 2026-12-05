@@ -5,9 +5,9 @@ namespace App\Livewire;
 use App\Models\DailyLog;
 use App\Models\Gym;
 use App\Models\StrengthTest;
-use App\Models\StrengthTestEntry;
 use App\Services\ProgramService;
 use App\Services\StrengthTestService;
+use App\Support\CurrentAthlete;
 use Livewire\Attributes\Title;
 use Livewire\Component;
 
@@ -35,7 +35,7 @@ class StrengthTestPage extends Component
         $tests->start($this->gymId, $this->bodyweight ? (float) $this->bodyweight : null);
     }
 
-    public function log(int $entryId, $weight, $reps, $rir, $knee, ?string $machine, ?string $notes, StrengthTestService $tests): void
+    public function log(int $entryId, $weight, $reps, $rir, $pain, ?string $machine, ?string $notes, StrengthTestService $tests): void
     {
         $test = $tests->active();
         abort_unless($test, 409);
@@ -45,7 +45,7 @@ class StrengthTestPage extends Component
 
             return;
         }
-        $r = $tests->logAttempt($entry, (float) ($weight ?: 0), (int) $reps, (float) ($rir ?? 0), is_numeric($knee) ? (int) $knee : null, $machine, $notes);
+        $r = $tests->logAttempt($entry, (float) ($weight ?: 0), (int) $reps, (float) ($rir ?? 0), is_numeric($pain) ? max(0, min(10, (int) $pain)) : null, $machine, $notes);
         $this->lastResult = ['entry' => $entry->exercise->name] + $r;
     }
 
@@ -93,7 +93,11 @@ class StrengthTestPage extends Component
         $history = StrengthTest::with('entries.exercise', 'entries.attempts')->where('status', 'completed')->orderByDesc('date')->get();
         $view = $this->viewId ? $history->firstWhere('id', $this->viewId) : $history->first();
 
+        $athlete = app(CurrentAthlete::class)->require();
+
         return view('livewire.strength-test', [
+            'athlete' => $athlete,
+            'protocol' => $athlete->strengthTestProtocol(),
             'active' => $active,
             'current' => $active?->entries->firstWhere('id', $active->current_entry_id),
             'history' => $history,

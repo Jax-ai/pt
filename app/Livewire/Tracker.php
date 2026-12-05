@@ -13,8 +13,12 @@ use App\Services\ProgramService;
 use App\Services\ProgressionService;
 use App\Services\Strava\StravaException;
 use App\Services\Strava\StravaService;
+use App\Services\StrengthTestService;
 use App\Services\WorkoutService;
+use App\Support\CurrentAthlete;
+use App\Support\SwapReasons;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Validation\Rule;
 use Livewire\Attributes\Title;
 use Livewire\Component;
 
@@ -66,7 +70,10 @@ class Tracker extends Component
 
     public function start(WorkoutService $workouts)
     {
-        $this->validate(['bodyweight' => 'nullable|numeric|between:30,250', 'gymId' => 'nullable|exists:gyms,id']);
+        $this->validate([
+            'bodyweight' => 'nullable|numeric|between:30,250',
+            'gymId' => ['nullable', Rule::exists('gyms', 'id')->where('user_id', app(CurrentAthlete::class)->id())],
+        ]);
         $plan = $this->planId ? PlannedWorkout::with('phase')->find($this->planId) : null;
         $workouts->start($plan, $this->gymId, $this->bodyweight !== null && $this->bodyweight !== '' ? (float) $this->bodyweight : null, $plan ? null : 'Freestyle workout');
     }
@@ -138,9 +145,10 @@ class Tracker extends Component
         $this->se($seId)->update(['feedback' => trim((string) $text) ?: null]);
     }
 
-    public function saveKnee(int $seId, int $value): void
+    /** Pain (0–10) in the athlete's limited joint during this exercise. */
+    public function savePain(int $seId, int $value): void
     {
-        $this->se($seId)->update(['knee_pain' => max(0, min(10, $value))]);
+        $this->se($seId)->update(['pain' => max(0, min(10, $value))]);
     }
 
     public function addExercise(int $exerciseId, WorkoutService $workouts): void
@@ -178,15 +186,16 @@ class Tracker extends Component
         }
     }
 
-    public function finish(?int $rating, ?int $energy, ?int $knee, ?string $notes, WorkoutService $workouts, StravaService $strava)
+    public function finish(?int $rating, ?int $energy, ?int $pain, ?string $notes, WorkoutService $workouts, StravaService $strava)
     {
         $s = $this->session();
         if (! $s) {
             return;
         }
-        $done = $workouts->finish($s, ['rating' => $rating, 'energy' => $energy, 'knee_pain' => $knee, 'notes' => $notes]);
-        if ($knee !== null) {
-            DailyLog::updateOrCreate(['date' => $done->date->toDateString()], ['knee_pain' => $knee]);
+        $pain = $pain === null ? null : max(0, min(10, $pain));
+        $done = $workouts->finish($s, ['rating' => $rating, 'energy' => $energy, 'pain' => $pain, 'notes' => $notes]);
+        if ($pain !== null) {
+            DailyLog::updateOrCreate(['date' => $done->date->toDateString()], ['pain' => $pain]);
         }
         $this->autoPostToStrava($done, $strava);
 
@@ -208,8 +217,9 @@ class Tracker extends Component
         }
     }
 
-    public function render(ProgramService $program, ProgressionService $progression)
+    public function render(ProgramService $program, ProgressionService $progression, StrengthTestService $tests)
     {
+        $athlete = app(CurrentAthlete::class)->require();
         $session = WorkoutSession::with(['exercises.exercise', 'exercises.sets', 'exercises.replacedExercise', 'gym', 'plannedWorkout.phase'])
             ->where('status', 'active')->latest('started_at')->first();
 
@@ -235,6 +245,7 @@ class Tracker extends Component
                 'gyms' => Gym::orderByDesc('last_used_at')->orderBy('name')->get(),
                 'gym' => $gym,
                 'missing' => $gym && $plan ? $plan->exercises->filter(fn ($pe) => ! $gym->supports($pe->exercise))->values() : collect(),
+                'hasTest' => $tests->hasProtocol(),
                 'testDone' => StrengthTest::where('status', 'completed')->exists(),
                 'testActive' => StrengthTest::where('status', 'active')->exists(),
             ]);
@@ -259,7 +270,8 @@ class Tracker extends Component
             'info' => $info,
             'gym' => $gym,
             'searchResults' => $searchResults,
-            'reasons' => config('pt.replacement_reasons'),
+            'athlete' => $athlete,
+            'reasons' => SwapReasons::options($athlete),
             'serverNow' => now()->toIso8601String(),
             'doneCount' => $session->exercises->whereIn('status', ['done', 'skipped'])->count(),
         ]);

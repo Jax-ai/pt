@@ -5,7 +5,7 @@ use App\Mcp\Servers\TrainerServer;
 use Laravel\Mcp\Facades\Mcp;
 
 // OAuth discovery + dynamic client registration (/.well-known/*, /oauth/register).
-// claude.ai connectors add https://pt.jacquespienaar.com/mcp and sign in with the PT account.
+// claude.ai connectors add https://pt.jacquespienaar.com/mcp and each athlete signs in with their own PT account.
 Mcp::oauthRoutes();
 
 // claude.ai connectors: OAuth access token. Claude Code / API clients: Authorization: Bearer <MCP_TOKEN>.

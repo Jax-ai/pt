@@ -98,9 +98,9 @@ function ghostMaterial() {
 
 /**
  * @param {HTMLElement} container
- * @param {{ onPick?: (key: string|null) => void }} options
+ * @param {{ onPick?: (key: string|null) => void, sex?: 'male'|'female' }} options
  */
-export function createPhysiqueScene(container, { onPick } = {}) {
+export function createPhysiqueScene(container, { onPick, sex = 'male' } = {}) {
     const renderer = new WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' });
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     renderer.outputColorSpace = SRGBColorSpace;
@@ -142,7 +142,7 @@ export function createPhysiqueScene(container, { onPick } = {}) {
     floor.position.y = 0.001;
     scene.add(floor);
 
-    const { deep, groups } = buildBody();
+    const { deep, groups } = buildBody(sex);
     const deepMaterial = new MeshStandardMaterial({ color: DEEP_RED, roughness: 0.62, metalness: 0 });
     scene.add(new Mesh(deep, deepMaterial));
 

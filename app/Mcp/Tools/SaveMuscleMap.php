@@ -10,7 +10,7 @@ use Laravel\Mcp\Request;
 use Laravel\Mcp\Response;
 use Laravel\Mcp\Server\Attributes\Description;
 
-#[Description('Update the 3D muscle map from photos (progress photos, gym photos shared in chat, or the athlete\'s description). Rate each VISIBLE muscle on the 1–10 scale: 1 untrained, 3 recreational, 5 athletic (years of training), 7 Men\'s Physique competitor, 8 Classic Physique / near natural limit, 10 open bodybuilder. Muscles you leave out keep their previous level. Each save is a new snapshot (history in get_muscle_map). Optionally set the target tier. Returns the updated gaps.')]
+#[Description('Update the 3D muscle map from photos (progress photos, gym photos shared in chat, or the athlete\'s description). Rate each VISIBLE muscle on the 1–10 scale for the athlete\'s sex (get_muscle_map scale). Men: 1 untrained, 3 recreational, 5 athletic (years of training), 7 Men\'s Physique competitor, 8 Classic Physique / near natural limit, 10 open bodybuilder. Women: 1 untrained, 3 some tone, 5 athletic, 7 bikini / fitness competitor, 8 wellness / figure, 10 women\'s bodybuilding. Muscles you leave out keep their previous level. Each save is a new snapshot (history in get_muscle_map). Optionally set the target tier. Returns the updated gaps.')]
 class SaveMuscleMap extends BaseTool
 {
     protected string $name = 'save_muscle_map';
@@ -28,7 +28,7 @@ class SaveMuscleMap extends BaseTool
             'summary' => $schema->string()->description('2–3 sentences: overall development, proportions, priorities'),
             'photo_ids' => $schema->array()->items($schema->integer()),
             'photo_analysis_id' => $schema->integer()->description('Link to a save_photo_analysis result'),
-            'target' => $schema->string()->enum(array_keys(Physique::TIERS))->description('Change the athlete\'s target physique tier'),
+            'target' => $schema->string()->enum(Physique::allTierKeys())->description('Change the athlete\'s target physique tier'),
         ];
     }
 

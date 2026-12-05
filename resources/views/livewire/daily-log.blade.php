@@ -13,8 +13,13 @@
         @foreach (['energy' => 'Energy', 'soreness' => 'Soreness'] as $k => $l)
             <div><p class="label">{{ $l }}</p><div class="grid grid-cols-5 gap-2">@for ($v = 1; $v <= 5; $v++)<button type="button" wire:click="$set('f.{{ $k }}', {{ $v }})" class="h-10 rounded-xl border num text-lg {{ (int) ($f[$k] ?? 0) === $v ? 'border-brand bg-brand/10 text-brand' : 'border-line bg-base text-dim' }}">{{ $v }}</button>@endfor</div></div>
         @endforeach
-        <div x-data="{ k: @entangle('f.knee_pain') }"><div class="flex justify-between"><span class="label">Knee pain</span><span class="num text-base" :class="k > 3 && 'text-rose'" x-text="(k ?? 0) + '/10'"></span></div><input type="range" min="0" max="10" x-model.number="k" class="w-full accent-brand"></div>
+        @if ($athlete->painLabel())
+            <div x-data="{ k: @entangle('f.pain') }"><div class="flex justify-between"><span class="label">{{ $athlete->painLabel() }}</span><span class="num text-base" :class="k > {{ $athlete->painLimit() }} && 'text-rose'" x-text="(k ?? 0) + '/10'"></span></div><input type="range" min="0" max="10" x-model.number="k" class="w-full accent-brand"></div>
+        @endif
         <label class="flex items-center gap-3 text-sm"><input type="checkbox" wire:model="f.creatine" class="size-5 accent-brand"> Took 5 g creatine</label>
+        @if ($athlete->isFemale())
+            <label class="flex items-center gap-3 text-sm"><input type="checkbox" wire:model="f.period" class="size-5 accent-brand"> On my period (water and weight can swing a little)</label>
+        @endif
         <textarea wire:model="f.notes" rows="2" placeholder="Notes" class="field text-sm"></textarea>
         <button class="btn-primary btn-lg w-full">Save day</button>
     </form>

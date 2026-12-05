@@ -10,6 +10,8 @@ use App\Models\NutritionTarget;
 use App\Models\PlannedWorkout;
 use App\Models\SetLog;
 use App\Models\WorkoutSession;
+use App\Support\CurrentAthlete;
+use App\Support\Format;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Collection;
 
@@ -33,9 +35,11 @@ class StatsService
     /** Weekly averages (program weeks run Tue–Mon) and the calorie rule from the plan. */
     public function weeklyWeights(): Collection
     {
-        $start = $this->program->start();
+        $logs = DailyLog::whereNotNull('weight')->orderBy('date')->get();
+        // Program weeks; before there is a program, weeks count from the first weigh-in.
+        $start = $this->program->hasProgram() || $logs->isEmpty() ? $this->program->start() : CarbonImmutable::parse($logs->first()->date->toDateString());
 
-        return DailyLog::whereNotNull('weight')->orderBy('date')->get()
+        return $logs
             ->groupBy(function ($l) use ($start) {
                 $d = (int) $start->diffInDays(CarbonImmutable::parse($l->date->toDateString()), false);
 
@@ -47,8 +51,9 @@ class StatsService
     }
 
     /**
-     * Calorie advice: weekly average change. Under +0.2 kg for 2 weeks running → +150 kcal;
-     * +0.2 to +0.4 → on track; over +0.5 → −150 kcal.
+     * The weekly calorie rule, by goal. Compares the last two weekly average weights with the planned weekly change:
+     * the risky side (gaining too fast on a bulk, losing too fast on a cut) acts at once; the slow side waits for two
+     * weeks running, so one week of water (or a period) doesn't move calories.
      */
     public function calorieAdvice(): array
     {
@@ -60,26 +65,79 @@ class StatsService
         $prev = $w[$w->count() - 2];
         $change = round($last['avg'] - $prev['avg'], 2);
         $prevChange = $w->count() >= 3 ? round($prev['avg'] - $w[$w->count() - 3]['avg'], 2) : null;
+        [$low, $high] = $this->weeklyBand();
+        $band = Format::signed($low, 1).' to '.Format::signed($high, 1).' kg/week';
+        $cycle = app(CurrentAthlete::class)->user()?->isFemale() ? ' Water shifts around your period can hide a week\'s change – the two-week rule allows for it.' : '';
 
-        if ($change > 0.5) {
-            return ['status' => 'down', 'change' => $change, 'message' => 'Gaining faster than planned (over +0.5 kg/week). Take away 150 kcal.'];
-        }
-        if ($change < 0.2 && $prevChange !== null && $prevChange < 0.2) {
-            return ['status' => 'up', 'change' => $change, 'message' => 'Under +0.2 kg for 2 weeks running. Add 150 kcal (about 35 g carbs).'];
-        }
-        if ($change < 0.2) {
-            return ['status' => 'watch', 'change' => $change, 'message' => 'Below +0.2 kg this week. If next week is also low, add 150 kcal.'];
-        }
-
-        return ['status' => 'ok', 'change' => $change, 'message' => 'On track (+0.2 to +0.5 kg/week). No change.'];
+        return match ($this->program->athlete()->goalEnum()->direction()) {
+            1 => match (true) {
+                $change > $high => ['status' => 'down', 'change' => $change, 'message' => 'Gaining faster than planned (over '.Format::signed($high, 1).' kg/week). Take away 150 kcal.'],
+                $change < $low && $prevChange !== null && $prevChange < $low => ['status' => 'up', 'change' => $change, 'message' => 'Under '.Format::signed($low, 1).' kg for 2 weeks running. Add 150 kcal (about 35 g carbs).'],
+                $change < $low => ['status' => 'watch', 'change' => $change, 'message' => 'Below '.Format::signed($low, 1).' kg this week. If next week is also low, add 150 kcal.'],
+                default => ['status' => 'ok', 'change' => $change, 'message' => "On track ({$band}). No change."],
+            },
+            -1 => match (true) {
+                $change < $low => ['status' => 'up', 'change' => $change, 'message' => 'Losing faster than planned (more than '.Format::kg(abs($low)).' kg/week), which costs muscle. Add 150 kcal, mostly carbs around training.'],
+                $change > $high && $prevChange !== null && $prevChange > $high => ['status' => 'down', 'change' => $change, 'message' => 'Losing less than '.Format::kg(abs($high)).' kg/week for 2 weeks running. Take away 150 kcal (or add 2,000 steps a day).'.$cycle],
+                $change > $high => ['status' => 'watch', 'change' => $change, 'message' => 'Slower than planned this week. If next week is also slow, take away 150 kcal.'.$cycle],
+                default => ['status' => 'ok', 'change' => $change, 'message' => "On track ({$band}). No change."],
+            },
+            default => match (true) {
+                $change > $high && $prevChange !== null && $prevChange > $high => ['status' => 'down', 'change' => $change, 'message' => 'Weight drifting up for 2 weeks running. Take away 150 kcal.'],
+                $change < $low && $prevChange !== null && $prevChange < $low => ['status' => 'up', 'change' => $change, 'message' => 'Weight drifting down for 2 weeks running. Add 150 kcal.'],
+                $change > $high || $change < $low => ['status' => 'watch', 'change' => $change, 'message' => 'Moved more than planned this week. If it continues next week, adjust by 150 kcal.'.$cycle],
+                default => ['status' => 'ok', 'change' => $change, 'message' => "Holding steady ({$band}). No change."],
+            },
+        };
     }
 
-    /** Planned trajectory: start weight + 0.3 kg/week from Day 1. */
-    public function targetWeightOn(CarbonImmutable $date): float
+    /** The weekly calorie rule for the athlete's goal, in words (for Claude). */
+    public function calorieRule(): string
     {
-        $weeks = max(0, $this->program->start()->diffInDays($date, false) / 7);
+        [$low, $high] = $this->weeklyBand();
+        $band = Format::signed($low, 1).' to '.Format::signed($high, 1).' kg/week';
 
-        return round(min(config('pt.athlete.target_weight_max'), config('pt.athlete.start_weight') + $weeks * config('pt.athlete.weekly_gain_target')), 2);
+        return match ($this->program->athlete()->goalEnum()->direction()) {
+            1 => "Weekly, compare the 7-day average weight with the week before. Target band {$band}. Above it → −150 kcal at once; below it two weeks running → +150 kcal (about 35 g carbs); otherwise no change.",
+            -1 => "Weekly, compare the 7-day average weight with the week before. Target band {$band}. Losing faster than the band → +150 kcal at once (protects muscle); slower than the band two weeks running → −150 kcal or +2,000 steps/day; otherwise no change. Keep protein high (about 1.8–2.2 g/kg) throughout.",
+            default => "Weekly, compare the 7-day average weight with the week before. Hold within {$band}. Drifting outside it two weeks running → adjust by 150 kcal; otherwise no change.",
+        };
+    }
+
+    /**
+     * Acceptable weekly change around the plan: [low, high] in kg/week. Bulk +0.3 → +0.2 to +0.5; cut −0.5 → −0.8 to −0.3.
+     *
+     * @return array{0: float, 1: float}
+     */
+    public function weeklyBand(): array
+    {
+        $athlete = $this->program->athlete();
+        $rate = $athlete->weeklyRate();
+
+        return match ($athlete->goalEnum()->direction()) {
+            1 => [round($rate - 0.1, 2), round($rate + 0.2, 2)],
+            -1 => [round($rate - 0.3, 2), round($rate + 0.2, 2)],
+            default => [round($rate - 0.25, 2), round($rate + 0.25, 2)],
+        };
+    }
+
+    /** Planned trajectory: start weight plus the planned weekly change from Day 1, stopping at the target. */
+    public function targetWeightOn(CarbonImmutable $date): ?float
+    {
+        $athlete = $this->program->athlete();
+        $start = $athlete->start_weight;
+        if ($start === null) {
+            return null;
+        }
+        $weeks = max(0, $this->program->start()->diffInDays($date, false) / 7);
+        $planned = $start + $weeks * $athlete->weeklyRate();
+        $planned = match (true) {
+            $athlete->weeklyRate() > 0 && $athlete->target_weight_max !== null => min($athlete->target_weight_max, $planned),
+            $athlete->weeklyRate() < 0 && $athlete->target_weight_min !== null => max($athlete->target_weight_min, $planned),
+            default => $planned,
+        };
+
+        return round($planned, 2);
     }
 
     public function latestWeight(): ?DailyLog
@@ -149,7 +207,7 @@ class StatsService
             return [
                 'exercise' => $exercises[$id] ?? null, 'best_e1rm' => $best, 'first_e1rm' => $first,
                 'change_4w' => $old ? round($best - $old, 1) : null, 'change_total' => $first ? round($best - $first, 1) : null,
-                'top_set' => $top ? \App\Support\Format::kg($top->weight).' × '.$top->reps : null, 'sessions' => $g->pluck('session_date')->unique()->count(),
+                'top_set' => $top ? Format::kg($top->weight).' × '.$top->reps : null, 'sessions' => $g->pluck('session_date')->unique()->count(),
             ];
         })->filter(fn ($r) => $r['exercise'])->sortByDesc('sessions')->values();
     }
@@ -158,11 +216,11 @@ class StatsService
     {
         $first = BodyScan::orderBy('date')->first();
         $latest = BodyScan::orderByDesc('date')->first();
-        $targets = config('pt.targets');
+        $targets = $this->program->athlete()->bodyTargets();
         $items = [];
         foreach ($targets as $key => $t) {
-            $now = $key === 'ecw_tbw' ? $latest?->ecwTbw() : $latest?->{$key};
-            $start = $key === 'ecw_tbw' ? $first?->ecwTbw() : $first?->{$key};
+            $now = $key === 'ecw_tbw' ? $latest?->ecwTbw() : ($latest && array_key_exists($key, BodyScan::FIELDS) ? $latest->{$key} : null);
+            $start = $key === 'ecw_tbw' ? $first?->ecwTbw() : ($first && array_key_exists($key, BodyScan::FIELDS) ? $first->{$key} : null);
             if ($key === 'weight') {
                 $now = $this->latestWeight()?->weight ?? $now;
             }
@@ -171,7 +229,7 @@ class StatsService
             if ($start !== null && $now !== null && $goal !== null && abs($goal - $start) > 0.0001) {
                 $progress = max(0, min(1, ($now - $start) / ($goal - $start)));
             }
-            $items[$key] = ['label' => $t['label'], 'unit' => $t['unit'], 'start' => $start ?? $t['now'], 'now' => $now, 'min' => $t['min'], 'max' => $t['max'], 'progress' => $progress];
+            $items[$key] = ['label' => $t['label'], 'unit' => $t['unit'], 'start' => $start ?? $t['now'] ?? null, 'now' => $now, 'min' => $t['min'], 'max' => $t['max'], 'progress' => $progress];
         }
 
         return ['first' => $first, 'latest' => $latest, 'items' => $items];
@@ -191,21 +249,25 @@ class StatsService
     public function warnings(): array
     {
         $out = [];
+        $athlete = $this->program->athlete();
         $m = Measurement::whereNotNull('waist')->orderByDesc('date')->get();
         if ($m->count() >= 2) {
             $latest = $m->first();
             $old = $m->first(fn ($x) => $x->date->lte($latest->date->copy()->subDays(26)));
             if ($old && $latest->waist - $old->waist > 2) {
-                $out[] = ['level' => 'warn', 'text' => 'Waist up more than 2 cm over 4 weeks → cut 150 kcal.'];
+                $out[] = ['level' => 'warn', 'text' => $athlete->goalEnum()->direction() > 0
+                    ? 'Waist up more than 2 cm over 4 weeks → cut 150 kcal.'
+                    : 'Waist up more than 2 cm over 4 weeks – check calories, steps and sleep, and re-measure at the same time of day.'];
             }
         }
         $sleep = DailyLog::whereNotNull('sleep_hours')->orderByDesc('date')->limit(4)->pluck('sleep_hours');
         if ($sleep->count() >= 3 && $sleep->filter(fn ($h) => $h < 6)->count() >= 3) {
             $out[] = ['level' => 'warn', 'text' => 'Sleep under 6 h for several nights → drop 1 set per exercise until sleep recovers.'];
         }
-        $knee = DailyLog::whereNotNull('knee_pain')->orderByDesc('date')->first();
-        if ($knee && $knee->knee_pain > 3 && $knee->date->gte(now()->subDays(2))) {
-            $out[] = ['level' => 'warn', 'text' => 'Knee above 3/10 → swap the exercise this week (see knee guidelines). See a physio if it swells, locks or gives way.'];
+        $pain = DailyLog::whereNotNull('pain')->orderByDesc('date')->first();
+        $limit = $athlete->painLimit();
+        if ($athlete->painLabel() && $pain && $pain->pain > $limit && $pain->date->gte(now()->subDays(2))) {
+            $out[] = ['level' => 'warn', 'text' => $athlete->painLabel().' above '.$limit.'/10 → swap the exercises that load it this week. See a physio if it swells, locks, gives way or keeps getting worse.'];
         }
 
         return $out;

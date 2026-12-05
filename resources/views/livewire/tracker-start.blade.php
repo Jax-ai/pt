@@ -5,10 +5,10 @@
         <h1 class="mt-1 font-display text-4xl tracking-tight sm:text-5xl">Start workout</h1>
     </header>
 
-    @if (! $testDone)
+    @if ($hasTest && ! $testDone)
         <a href="{{ route('strength-test') }}" wire:navigate class="flex items-center gap-4 rounded-2xl border border-brand/30 bg-brand/10 p-4">
             <x-icon name="trophy" class="size-7 shrink-0 text-brand" />
-            <div class="flex-1"><p class="font-semibold text-brand">{{ $testActive ? 'Resume strength test' : 'Strength test first' }}</p><p class="text-sm text-dim">Sets your working weights for all 100 days.</p></div>
+            <div class="flex-1"><p class="font-semibold text-brand">{{ $testActive ? 'Resume strength test' : 'Strength test first' }}</p><p class="text-sm text-dim">Sets your working weights for the whole program.</p></div>
             <x-icon name="chevron-right" class="text-brand" />
         </a>
     @endif

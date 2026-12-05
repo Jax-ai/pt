@@ -1,4 +1,4 @@
-@php use App\Support\Format; @endphp
+@php use App\Support\Format; $athlete = auth()->user(); @endphp
 <div class="space-y-5">
     <header class="flex items-end justify-between pt-2">
         <div><p class="eyebrow">Everything you've logged</p><h1 class="mt-1 font-display text-4xl tracking-tight sm:text-5xl">Progress</h1></div>
@@ -86,9 +86,9 @@
 
     <section class="card card-pad">
         <div class="mb-3 flex items-center justify-between"><p class="eyebrow">Last 14 days</p><a href="{{ route('log') }}" wire:navigate class="text-xs text-brand">Edit log</a></div>
-        <div class="overflow-x-auto"><table class="w-full whitespace-nowrap text-sm"><thead><tr class="text-left text-[11px] uppercase tracking-wider text-mute"><th class="py-2 pr-3 font-medium">Day</th><th class="pr-3 font-medium">Weight</th><th class="pr-3 font-medium">Sleep</th><th class="pr-3 font-medium">Water</th><th class="pr-3 font-medium">Protein</th><th class="pr-3 font-medium">Steps</th><th class="font-medium">Knee</th></tr></thead><tbody>
+        <div class="overflow-x-auto"><table class="w-full whitespace-nowrap text-sm"><thead><tr class="text-left text-[11px] uppercase tracking-wider text-mute"><th class="py-2 pr-3 font-medium">Day</th><th class="pr-3 font-medium">Weight</th><th class="pr-3 font-medium">Sleep</th><th class="pr-3 font-medium">Water</th><th class="pr-3 font-medium">Protein</th><th class="pr-3 font-medium">Steps</th><th class="font-medium">{{ $athlete->painShortLabel() ?? 'Pain' }}</th></tr></thead><tbody>
             @forelse ($daily as $d)
-                <tr class="border-t border-line"><td class="py-2 pr-3">{{ $d->date->format('D j M') }}</td><td class="pr-3 num text-base">{{ $d->weight ? Format::kg($d->weight) : '–' }}</td><td class="pr-3 {{ $d->sleep_hours && $d->sleep_hours < 6 ? 'text-rose' : '' }}">{{ $d->sleep_hours ?? '–' }}</td><td class="pr-3">{{ $d->water_liters ?? '–' }}</td><td class="pr-3">{{ $d->protein_g ?? '–' }}</td><td class="pr-3">{{ $d->steps ? number_format($d->steps) : '–' }}</td><td class="{{ ($d->knee_pain ?? 0) > 3 ? 'text-rose' : '' }}">{{ $d->knee_pain ?? '–' }}</td></tr>
+                <tr class="border-t border-line"><td class="py-2 pr-3">{{ $d->date->format('D j M') }}</td><td class="pr-3 num text-base">{{ $d->weight ? Format::kg($d->weight) : '–' }}</td><td class="pr-3 {{ $d->sleep_hours && $d->sleep_hours < 6 ? 'text-rose' : '' }}">{{ $d->sleep_hours ?? '–' }}</td><td class="pr-3">{{ $d->water_liters ?? '–' }}</td><td class="pr-3">{{ $d->protein_g ?? '–' }}</td><td class="pr-3">{{ $d->steps ? number_format($d->steps) : '–' }}</td><td class="{{ ($d->pain ?? 0) > $athlete->painLimit() ? 'text-rose' : '' }}">{{ $d->pain ?? '–' }}</td></tr>
             @empty <tr><td colspan="7" class="py-6 text-center text-mute">Nothing logged yet.</td></tr> @endforelse
         </tbody></table></div>
     </section>

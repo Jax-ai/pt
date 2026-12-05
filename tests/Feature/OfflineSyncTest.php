@@ -110,7 +110,7 @@ class OfflineSyncTest extends PtTestCase
     {
         $bench = $this->firstExercise($this->startWorkout());
 
-        $this->postJson('/sync/sets', ['items' => [$this->item($bench, 1, 0)]])->assertUnauthorized();
+        $this->signOut()->postJson('/sync/sets', ['items' => [$this->item($bench, 1, 0)]])->assertUnauthorized();
 
         $this->assertSame(0, $bench->sets()->count());
     }

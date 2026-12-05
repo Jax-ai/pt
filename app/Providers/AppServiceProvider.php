@@ -3,6 +3,7 @@
 namespace App\Providers;
 
 use App\Services\Strava\StravaClient;
+use App\Support\CurrentAthlete;
 use Illuminate\Support\ServiceProvider;
 use Laravel\Passport\Passport;
 
@@ -14,6 +15,7 @@ class AppServiceProvider extends ServiceProvider
     public function register(): void
     {
         $this->app->bind(StravaClient::class, fn () => StravaClient::fromConfig());
+        $this->app->scoped(CurrentAthlete::class);
     }
 
     /**

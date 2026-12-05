@@ -114,7 +114,7 @@ class StravaWorkoutBuilder
     {
         $day = $this->program->dayNumber($session->date);
 
-        return $session->title.($day >= 1 && $day <= (int) config('pt.program_days') ? ' · Day '.$day : '');
+        return $session->title.($this->program->hasProgram() && $day >= 1 && $day <= $this->program->totalDays() ? ' · Day '.$day : '');
     }
 
     /**
@@ -128,7 +128,7 @@ class StravaWorkoutBuilder
         $phase = $session->plannedWorkout?->phase;
         $day = $this->program->dayNumber($session->date);
         if ($phase && $day >= 1) {
-            $lines[] = 'Day '.$day.' of '.config('pt.program_days').' · '.$phase->label().' · RIR '.$phase->rir;
+            $lines[] = 'Day '.$day.' of '.$this->program->totalDays().' · '.$phase->label().' · RIR '.$phase->rir;
         }
         $setCount = array_sum(array_column($exercises, 'sets'));
         $volume = (int) ($summary['volume_kg'] ?? 0);
@@ -222,6 +222,6 @@ class StravaWorkoutBuilder
         }
         $logged = DailyLog::whereDate('date', '<=', $session->date->toDateString())->whereNotNull('weight')->orderByDesc('date')->value('weight');
 
-        return (float) ($logged ?: config('pt.athlete.start_weight'));
+        return (float) ($logged ?: $this->program->athlete()->start_weight ?: 70);
     }
 }

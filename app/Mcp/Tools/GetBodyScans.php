@@ -27,8 +27,9 @@ class GetBodyScans extends BaseTool
         $latest = $scans->last();
 
         return $this->json([
-            'height_cm' => config('pt.athlete.height_cm'),
-            'targets_day_100' => config('pt.targets'),
+            'height_cm' => $this->program()->athlete()->height_cm,
+            'sex' => $this->program()->athlete()->sex,
+            'targets_end_of_program' => $this->program()->athlete()->bodyTargets() ?: null,
             'scans' => $scans->map(fn ($s) => array_filter(['id' => $s->id, 'date' => $s->date->toDateString(), 'ecw_tbw' => $s->ecwTbw(), 'ffmi' => $s->ffmi(),
                 'screenshots' => count($s->screenshots ?? []), 'analysis' => $s->analysis, 'notes' => $s->notes] + $s->only(array_keys(BodyScan::FIELDS)), fn ($v) => $v !== null)),
             'latest_analysis' => $latest ? app(ScanAnalyzer::class)->analyse($latest) : null,

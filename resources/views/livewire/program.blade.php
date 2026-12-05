@@ -1,18 +1,27 @@
 <div class="space-y-5">
-    <header class="pt-2"><p class="eyebrow">1 Dec 2026 → 10 Mar 2027</p><h1 class="mt-1 font-display text-4xl tracking-tight sm:text-5xl">100-day program</h1></header>
+    @if (! $hasProgram)
+    <header class="pt-2"><p class="eyebrow">Your plan</p><h1 class="mt-1 font-display text-4xl tracking-tight sm:text-5xl">Program</h1></header>
+    <section class="card card-pad text-center">
+        <x-icon name="calendar" class="mx-auto size-10 text-mute" />
+        <h2 class="mt-3 text-lg font-semibold">No program yet</h2>
+        <p class="mx-auto mt-1 max-w-sm text-sm text-dim">Connect Claude in Settings and ask it to build your program. It reads your goal, scans, photos and limitations, then fills this calendar.</p>
+        <a href="{{ route('settings') }}#claude" wire:navigate class="btn-primary mt-5">Connect Claude</a>
+    </section>
+    @else
+    <header class="pt-2"><p class="eyebrow">{{ $start->format('j M Y') }} → {{ $end->format('j M Y') }}</p><h1 class="mt-1 font-display text-4xl tracking-tight sm:text-5xl">{{ $totalDays }}-day program</h1></header>
     <div class="grid gap-3 sm:grid-cols-2">
         @foreach ($phases as $p)
             <div class="card card-pad {{ $p->is_deload ? '!border-sky/30' : '' }}">
                 <div class="flex items-center justify-between"><p class="font-semibold">{{ $p->name }}</p><span class="text-xs text-mute">Days {{ $p->start_day }}–{{ $p->end_day }} · {{ $p->start_date->format('j M') }}–{{ $p->end_date->format('j M') }}</span></div>
                 <p class="mt-1 text-sm text-dim">{{ $p->focus }}</p>
-                <div class="mt-2 flex flex-wrap gap-1.5"><span class="chip">RIR {{ $p->rir }}</span><span class="chip">{{ number_format($p->calories) }} kcal</span><span class="chip">{{ $p->carbs }} g carbs</span></div>
+                <div class="mt-2 flex flex-wrap gap-1.5">@if ($p->rir)<span class="chip">RIR {{ $p->rir }}</span>@endif @if ($p->calories)<span class="chip">{{ number_format($p->calories) }} kcal</span>@endif @if ($p->carbs)<span class="chip">{{ $p->carbs }} g carbs</span>@endif</div>
             </div>
         @endforeach
     </div>
     <section class="card card-pad">
-        <div class="mb-3 grid grid-cols-7 gap-1.5 text-center text-[11px] uppercase tracking-wider text-mute">@foreach (['Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun', 'Mon'] as $d)<span>{{ $d }}</span>@endforeach</div>
+        <div class="mb-3 grid grid-cols-7 gap-1.5 text-center text-[11px] uppercase tracking-wider text-mute">@for ($i = 0; $i < 7; $i++)<span>{{ $start->addDays($i)->format('D') }}</span>@endfor</div>
         <div class="grid grid-cols-7 gap-1.5">
-            @for ($i = 0; $i < 100; $i++)
+            @for ($i = 0; $i < $totalDays; $i++)
                 @php $day = $start->addDays($i); $date = $day->toDateString(); $w = $workouts[$date] ?? null; $s = $done[$date] ?? null; $isToday = $date === $today;
                     $c = match ($w?->type) { 'lift' => 'bg-raise', 'pump' => 'bg-violet/15', 'recovery' => 'bg-sky/10', 'scan' => 'bg-brand/20', default => 'bg-base' }; @endphp
                 <a href="{{ route('today', $date) }}" wire:navigate class="relative flex aspect-square flex-col justify-between rounded-lg p-1 text-left sm:p-1.5 {{ $c }} {{ $isToday ? 'ring-2 ring-brand' : '' }} {{ $w?->phase?->is_deload ? 'outline outline-1 outline-sky/40' : '' }}" title="Day {{ $i + 1 }} · {{ $day->format('D j M') }}{{ $w ? ' · '.$w->title : '' }}">
@@ -31,4 +40,5 @@
             <span class="flex items-center gap-1.5"><span class="size-1.5 rounded-full bg-brand"></span>Done</span><span class="flex items-center gap-1.5"><span class="size-1.5 rounded-full bg-violet"></span>Changed by Claude</span>
         </div>
     </section>
+    @endif
 </div>

@@ -134,6 +134,13 @@ class StravaExercises
         'hip-thrust-machine' => 'MACHINE_HIP_THRUST',
         'one-arm-dumbbell-preacher-curl' => 'CONCENTRATION_CURL',
         'band-triceps-pushdown' => 'TRICEPS_PRESSDOWN',
+        'hip-abduction-machine' => 'MACHINE_HIP_ABDUCTION',
+        'hip-adduction-machine' => 'MACHINE_HIP_ADDUCTION',
+        'cable-glute-kickback' => 'CABLE_KICKBACK',
+        'dumbbell-step-up' => 'STEP_UP',
+        'barbell-glute-bridge' => 'GLUTE_BRIDGE',
+        'elliptical' => 'CARDIO_GENERIC',
+        'stair-climber' => 'STAIRMASTER',
     ];
 
     /** First matching phrase wins, so specific phrases come before general ones. @var array<string, string> */

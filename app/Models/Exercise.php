@@ -14,8 +14,19 @@ class Exercise extends Model
         return [
             'primary_muscles' => 'array', 'secondary_muscles' => 'array', 'equipment' => 'array',
             'instructions' => 'array', 'cues' => 'array', 'mistakes' => 'array', 'images' => 'array',
-            'alternatives' => 'array', 'knee_sensitive' => 'boolean',
+            'alternatives' => 'array', 'joints' => 'array',
         ];
+    }
+
+    /** True when the exercise puts load or strain on this joint (see Joints). */
+    public function loadsJoint(string $joint): bool
+    {
+        return array_key_exists($joint, $this->joints ?? []);
+    }
+
+    public function jointNote(string $joint): ?string
+    {
+        return ($this->joints ?? [])[$joint] ?? null ?: null;
     }
 
     public function isCompound(): bool

@@ -13,10 +13,10 @@
                     @foreach ($ex->primary_muscles ?? [] as $m)<span class="chip-brand capitalize">{{ $m }}</span>@endforeach
                     @foreach ($ex->secondary_muscles ?? [] as $m)<span class="chip capitalize">{{ $m }}</span>@endforeach
                     <span class="chip capitalize">{{ $ex->mechanic }}</span>
-                    @if ($ex->knee_sensitive)<span class="chip-amber">Knee-sensitive</span>@endif
+                    <x-joint-chips :exercise="$ex" />
                 </div>
             </div>
-            @if ($ex->knee_notes)<div class="flex gap-3 rounded-xl border border-amber/30 bg-amber/10 p-3 text-sm text-amber"><x-icon name="alert" class="mt-0.5 size-4 shrink-0" />{{ $ex->knee_notes }}</div>@endif
+            <x-joint-notes :exercise="$ex" />
             @if ($ex->cues)<div><p class="eyebrow mb-2">Key cues</p><div class="flex flex-wrap gap-2">@foreach ($ex->cues as $c)<span class="chip-brand">{{ $c }}</span>@endforeach</div></div>@endif
             <div><p class="eyebrow mb-2">How to do it</p>
                 <ol class="space-y-2.5 text-sm leading-relaxed text-dim">@foreach ($ex->instructions ?? [] as $s)<li class="flex gap-3"><span class="grid size-6 shrink-0 place-items-center rounded-full bg-raise text-xs font-semibold text-fg">{{ $loop->iteration }}</span>{{ $s }}</li>@endforeach</ol></div>

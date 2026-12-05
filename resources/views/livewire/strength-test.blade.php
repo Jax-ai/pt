@@ -1,4 +1,8 @@
-@php use App\Support\Format; @endphp
+@php
+    use App\Support\Format;
+    use App\Support\Joints;
+    $painLabel = $athlete->painLabel();
+@endphp
 <div class="space-y-5" x-init="window.ptClock.offset = Date.parse('{{ $serverNow }}') - Date.now()" x-on:pt-resume.window="$wire.$refresh()">
     <header class="pt-2">
         <p class="eyebrow">Rep-max sets, not 1-rep maxes</p>
@@ -23,7 +27,7 @@
                                 @php $best = $e->attempts->sortByDesc('e1rm')->first(); @endphp
                                 <tr class="border-t border-line">
                                     <td class="py-2.5 pr-2">{{ $e->exercise->name }}@if ($e->machine)<span class="block text-xs text-mute">{{ $e->machine }}</span>@endif</td>
-                                    <td class="whitespace-nowrap text-dim">{{ $best ? Format::kg($best->weight).' × '.$best->reps.' @'.Format::kg($best->rir) : ($e->status === 'skipped' ? 'skipped' : '–') }}@if ($best?->knee_pain !== null && $best->knee_pain > 0)<span class="ml-1 text-xs {{ $best->knee_pain > 3 ? 'text-rose' : 'text-amber' }}">knee {{ $best->knee_pain }}</span>@endif</td>
+                                    <td class="whitespace-nowrap text-dim">{{ $best ? Format::kg($best->weight).' × '.$best->reps.' @'.Format::kg($best->rir) : ($e->status === 'skipped' ? 'skipped' : '–') }}@if ($best?->pain !== null && $best->pain > 0)<span class="ml-1 text-xs {{ $best->pain > $athlete->painLimit() ? 'text-rose' : 'text-amber' }}">{{ strtolower($athlete->painShortLabel() ?? 'pain') }} {{ $best->pain }}</span>@endif</td>
                                     <td class="text-right num text-lg">{{ $e->best_e1rm ? Format::kg($e->best_e1rm) : ($e->is_amrap && $best ? $best->reps.' reps' : '–') }}</td>
                                 </tr>
                             @endforeach
@@ -44,13 +48,20 @@
             @endif
         @endif
 
+        @if (! $protocol)
+            <section class="card card-pad text-center">
+                <x-icon name="trophy" class="mx-auto size-10 text-mute" />
+                <h2 class="mt-3 text-lg font-semibold">No strength test in your program yet</h2>
+                <p class="mx-auto mt-1 max-w-sm text-sm text-dim">Claude adds one when it builds your program, if it suits your goal. It sets your starting weights from a few rep-max sets.</p>
+            </section>
+        @else
         <section class="card card-pad space-y-4">
             <p class="eyebrow">{{ $view ? 'Retest' : 'Before you start' }}</p>
             <ul class="space-y-2 text-sm text-dim">
-                <li class="flex gap-2"><x-icon name="check" class="mt-0.5 size-4 shrink-0 text-brand" />Carb + protein meal 2–3 hours before (e.g. Meal 1).</li>
+                <li class="flex gap-2"><x-icon name="check" class="mt-0.5 size-4 shrink-0 text-brand" />Carb + protein meal 2–3 hours before.</li>
                 <li class="flex gap-2"><x-icon name="check" class="mt-0.5 size-4 shrink-0 text-brand" />Safety pins on the bench, or ask for a spotter.</li>
                 <li class="flex gap-2"><x-icon name="check" class="mt-0.5 size-4 shrink-0 text-brand" />Note each machine's brand – stacks differ between machines.</li>
-                <li class="flex gap-2"><x-icon name="check" class="mt-0.5 size-4 shrink-0 text-brand" />Allow 90–100 minutes. 13 lifts, alternating lower and upper body.</li>
+                <li class="flex gap-2"><x-icon name="check" class="mt-0.5 size-4 shrink-0 text-brand" />Allow about {{ max(30, (int) round(count($protocol) * 7.5 / 10) * 10) }} minutes. {{ count($protocol) }} lifts, in the order shown.</li>
             </ul>
             <div class="grid gap-3 sm:grid-cols-2">
                 <div><label class="label">Where</label>
@@ -66,11 +77,12 @@
                 <li><b class="text-fg">1. Pick a test weight</b> you think you can lift for the target reps. Unsure? Go lighter – you can retest.</li>
                 <li><b class="text-fg">2. Warm up:</b> 10 reps at ~40%, 5 at 60%, 3 at 75%, 1 at 90%. Rest 60–90 s between.</li>
                 <li><b class="text-fg">3. Test set:</b> rep until 0–1 reps left with clean form. Stop when the bar slows right down. No grinding, no half reps.</li>
-                <li><b class="text-fg">4. Log it:</b> weight, reps, RIR and knee pain on leg lifts.</li>
+                <li><b class="text-fg">4. Log it:</b> weight, reps and RIR{{ $painLabel ? ', plus '.strtolower($painLabel).' on lifts that load it' : '' }}.</li>
                 <li><b class="text-fg">5. Too light?</b> If you beat the top of the range by more than 3 reps, rest 3–4 min, add 5–10% and test once more (max 2 sets).</li>
                 <li><b class="text-fg">6. Rest:</b> 3 min after compounds, 2 min after isolation.</li>
             </ol>
         </section>
+        @endif
     @else
         {{-- Active test --}}
         <div class="-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-1 no-scrollbar">
@@ -101,8 +113,15 @@
                         @if ($current->note)<p class="text-xs text-dim">{{ $current->note }}</p>@endif
                     </div>
                 </div>
-                @if ($ex->slug === 'hack-squat')
-                    <p class="mx-4 mb-3 rounded-xl border border-amber/30 bg-amber/10 p-3 text-xs text-amber">Knee rule: if the hack squat goes above 3/10, stop and note the depth where pain started. Leg press becomes your main quad lift.</p>
+                @php
+                    $stressed = $athlete->stressedJoints($ex);
+                    $jointNames = collect($stressed)->keys()->map(fn ($j) => Joints::label($j))->implode(' / ');
+                    $painLimit = $stressed ? min(array_map(fn ($j) => $athlete->painLimit($j), array_keys($stressed))) : null;
+                @endphp
+                @if ($ex->slug === 'hack-squat' && isset($stressed['knee']))
+                    <p class="mx-4 mb-3 rounded-xl border border-amber/30 bg-amber/10 p-3 text-xs text-amber">Knee rule: if the hack squat goes above {{ $painLimit }}/10, stop and note the depth where pain started. Leg press becomes your main quad lift.</p>
+                @elseif ($stressed)
+                    <p class="mx-4 mb-3 rounded-xl border border-amber/30 bg-amber/10 p-3 text-xs text-amber">{{ $jointNames }} rule: if this goes above {{ $painLimit }}/10, stop and note where the pain started (depth, grip, weight). Claude will work around it.</p>
                 @endif
                 <div class="space-y-4 border-t border-line p-4">
                     <div class="grid grid-cols-2 gap-3">
@@ -126,8 +145,8 @@
                             <button type="button" x-on:click="rir = 1" class="h-11 rounded-xl border text-sm" :class="rir === 1 ? 'border-brand bg-brand/10 text-brand' : 'border-line bg-base text-dim'">1 – one more</button>
                         </div>
                     </div>
-                    @if ($ex->isLower())
-                        <div><div class="flex justify-between"><span class="label">Knee pain</span><span class="num text-base" :class="k > 3 ? 'text-rose' : ''" x-text="k + '/10'"></span></div>
+                    @if ($stressed)
+                        <div><div class="flex justify-between"><span class="label">{{ $jointNames }} pain</span><span class="num text-base" :class="k > {{ $painLimit }} ? 'text-rose' : ''" x-text="k + '/10'"></span></div>
                             <input type="range" min="0" max="10" x-model.number="k" class="w-full accent-brand"></div>
                     @endif
                     <div class="grid gap-3 sm:grid-cols-2">
@@ -136,7 +155,7 @@
                     </div>
                     <div class="flex items-center justify-between rounded-xl bg-base px-4 py-3" x-show="e1"><span class="text-sm text-dim">Estimated 1RM</span><span class="num text-2xl text-brand" x-text="e1 + ' kg'"></span></div>
                     <div class="flex gap-2">
-                        <button type="button" class="btn-primary btn-lg flex-1" x-on:click="$wire.log({{ $current->id }}, w, r, rir, {{ $ex->isLower() ? 'k' : 'null' }}, m, n)"><x-icon name="check" class="size-5" /> Log test set</button>
+                        <button type="button" class="btn-primary btn-lg flex-1" x-on:click="$wire.log({{ $current->id }}, w, r, rir, {{ $stressed ? 'k' : 'null' }}, m, n)"><x-icon name="check" class="size-5" /> Log test set</button>
                         <button type="button" class="btn-ghost btn-lg" wire:click="skipEntry({{ $current->id }})" wire:confirm="Skip this lift?">Skip</button>
                     </div>
                 </div>

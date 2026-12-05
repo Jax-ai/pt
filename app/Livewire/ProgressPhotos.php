@@ -12,6 +12,7 @@ use App\Services\AiAnalyst;
 use App\Services\ImageService;
 use App\Services\ProgramService;
 use App\Services\StatsService;
+use App\Support\CurrentAthlete;
 use App\Support\PhotoAlignment;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Collection;
@@ -78,9 +79,9 @@ class ProgressPhotos extends Component
 
     public function updatedUpload(ImageService $images): void
     {
-        $this->validate(['upload' => 'image|max:20480', 'pose' => 'required|in:'.implode(',', array_keys(PhotoLabel::names('pose')))]);
+        $this->validate(['upload' => 'image|max:20480', 'date' => 'required|date_format:Y-m-d', 'pose' => 'required|in:'.implode(',', array_keys(PhotoLabel::names('pose')))]);
         try {
-            $stored = $images->store($this->upload, 'progress/'.$this->date);
+            $stored = $images->store($this->upload, $this->uploadDir());
         } catch (Throwable $e) {
             $this->addError('upload', $e->getMessage());
 
@@ -101,11 +102,11 @@ class ProgressPhotos extends Component
      */
     public function updatedUploads(ImageService $images): void
     {
-        $this->validate(['uploads' => 'array|max:20', 'uploads.*' => 'image|max:20480']);
+        $this->validate(['uploads' => 'array|max:20', 'uploads.*' => 'image|max:20480', 'date' => 'required|date_format:Y-m-d']);
         $failed = 0;
         foreach ($this->uploads as $file) {
             try {
-                $stored = $images->store($file, 'progress/'.$this->date);
+                $stored = $images->store($file, $this->uploadDir());
                 ProgressPhoto::create($stored + ['date' => $this->date, 'pose' => null, 'weight' => $this->weight ?: null]);
             } catch (Throwable $e) {
                 report($e);
@@ -119,9 +120,16 @@ class ProgressPhotos extends Component
         }
     }
 
+    /** Each athlete's photos live in their own folder, by date. */
+    private function uploadDir(): string
+    {
+        return app(CurrentAthlete::class)->require()->mediaDir('progress').'/'.$this->date;
+    }
+
     public function saveCheckin(): void
     {
-        $this->validate(['weight' => 'nullable|numeric|between:30,250', 'm.*' => 'nullable|numeric|between:10,200']);
+        $this->validate(['date' => 'required|date_format:Y-m-d', 'weight' => 'nullable|numeric|between:30,250', 'm.*' => 'nullable|numeric|between:10,200']);
+        $this->m = collect($this->m)->only(['waist', 'chest', 'arm', 'thigh'])->all();
         if ($this->weight) {
             DailyLog::updateOrCreate(['date' => $this->date], ['weight' => $this->weight]);
             ProgressPhoto::whereDate('date', $this->date)->update(['weight' => $this->weight]);
@@ -206,6 +214,7 @@ class ProgressPhotos extends Component
         if ($photos->isEmpty()) {
             return;
         }
+        $athlete = app(CurrentAthlete::class)->require();
         $firstDate = ProgressPhoto::orderBy('date')->value('date');
         $baseline = $firstDate && $firstDate->toDateString() !== $date
             ? $this->baselineFor($photos, ProgressPhoto::whereDate('date', $firstDate->toDateString())->whereNotNull('pose')->orderBy('id')->get())
@@ -214,9 +223,8 @@ class ProgressPhotos extends Component
             $ai->analysePhotos($photos, $baseline, [
                 'program_day' => $program->dayNumber($date), 'phase' => $program->phaseForDate($date)?->name,
                 'weight_on_date' => DailyLog::whereDate('date', '<=', $date)->whereNotNull('weight')->orderByDesc('date')->value('weight'),
-                'start_weight' => config('pt.athlete.start_weight'), 'height_cm' => config('pt.athlete.height_cm'),
+                'start_weight' => $athlete->start_weight, 'height_cm' => $athlete->height_cm,
                 'latest_scan' => BodyScan::orderByDesc('date')->first()?->only(['date', 'weight', 'body_fat_pct', 'smm', 'ffm']),
-                'goal' => 'Maximum lean size by Day 100; 77–78 kg at 13–15% body fat',
             ]);
             $this->dispatch('toast', message: 'Analysis ready');
         } catch (Throwable $e) {

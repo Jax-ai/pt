@@ -3,7 +3,7 @@
     <header class="flex items-center justify-between gap-3 pt-2">
         <a href="{{ route('today', $d->subDay()->toDateString()) }}" wire:navigate class="btn-ghost size-11 p-0"><x-icon name="chevron-left" /></a>
         <div class="text-center">
-            <p class="eyebrow">{{ $dayNumber >= 1 && $dayNumber <= 100 ? 'Day '.$dayNumber.' of 100' : ($dayNumber < 1 ? 'Before the program' : 'After the program') }}</p>
+            <p class="eyebrow">{{ ! $hasProgram ? $d->format('l') : ($dayNumber >= 1 && $dayNumber <= $totalDays ? 'Day '.$dayNumber.' of '.$totalDays : ($dayNumber < 1 ? 'Before the program' : 'After the program')) }}</p>
             <h1 class="font-display text-3xl tracking-tight">{{ $isToday ? 'Today' : $d->format('D j M') }}</h1>
         </div>
         <a href="{{ route('today', $d->addDay()->toDateString()) }}" wire:navigate class="btn-ghost size-11 p-0"><x-icon name="chevron-right" /></a>
@@ -60,7 +60,7 @@
                             @if ($row['suggest']['weight'])<span class="chip-brand"><x-icon name="weight" class="size-3.5" /> {{ Format::kg($row['suggest']['weight']) }} {{ $ex->loadLabel() }}</span>@endif
                             @if ($row['last'])<span class="chip">Last: {{ $row['last']['text'] }}</span>@endif
                             @if ($pe->technique)<span class="chip-amber">{{ $pe->technique }}</span>@endif
-                            @if ($ex->knee_sensitive)<span class="chip-amber">Knee ≤ 3/10</span>@endif
+                            <x-joint-chips :exercise="$ex" />
                         </div>
                         @if ($pe->notes)<p class="mt-2 text-xs text-dim">{{ $pe->notes }}</p>@endif
                     </div>
@@ -71,11 +71,12 @@
         </div>
     @else
         <section class="card card-pad text-center">
-            <p class="text-lg font-semibold">{{ $dayNumber < 1 ? 'Pre-program' : 'Nothing planned' }}</p>
-            <p class="mt-1 text-sm text-dim">{{ $dayNumber < 1 ? 'Do the strength test before Day 1 so your working weights are set.' : 'Ask Claude to build a workout for this day.' }}</p>
-            @if ($dayNumber < 1)<a href="{{ route('strength-test') }}" wire:navigate class="btn-primary mt-4">Strength test</a>@endif
+            @php $preProgram = $hasProgram && $dayNumber < 1; @endphp
+            <p class="text-lg font-semibold">{{ $preProgram ? 'Pre-program' : 'Nothing planned' }}</p>
+            <p class="mt-1 text-sm text-dim">{{ $preProgram && $hasTest ? 'Do the strength test before Day 1 so your working weights are set.' : ($hasProgram ? 'Ask Claude to build a workout for this day.' : 'Ask Claude to build your program, or start a freestyle workout.') }}</p>
+            @if ($preProgram && $hasTest)<a href="{{ route('strength-test') }}" wire:navigate class="btn-primary mt-4">Strength test</a>@endif
         </section>
     @endif
 
-    <div class="flex justify-center"><a href="{{ route('program') }}" wire:navigate class="btn-quiet"><x-icon name="calendar" class="size-4" /> Full 100-day calendar</a></div>
+    <div class="flex justify-center"><a href="{{ route('program') }}" wire:navigate class="btn-quiet"><x-icon name="calendar" class="size-4" /> {{ $hasProgram ? 'Full '.$totalDays.'-day calendar' : 'Program' }}</a></div>
 </div>

@@ -45,7 +45,7 @@ export default (payload) => ({
             // Let the spinner paint before the (blocking) body build.
             await new Promise((r) => requestAnimationFrame(() => setTimeout(r, 20)));
             if (!this.$refs.stage?.isConnected) return;
-            this.scene = createPhysiqueScene(this.$refs.stage, { onPick: (k) => this.select(k, false) });
+            this.scene = createPhysiqueScene(this.$refs.stage, { onPick: (k) => this.select(k, false), sex: this.p.sex });
             this.apply(true);
             this.scene.setAutoRotate(true);
         } catch (e) {

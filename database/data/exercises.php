@@ -7,8 +7,9 @@
  * Unlicense): two frames per lift (start and end position) that the app plays as a loop.
  * `fedb` is that dataset's id; `php artisan pt:fetch-exercise-images` downloads them into public/demos.
  *
- * Instructions, cues and mistakes are written for this program (knee-friendly, 3-second lowering on presses
- * and squats, RIR-based effort).
+ * Instructions, cues and mistakes are written for these programs (joint-friendly, 3-second lowering on presses
+ * and squats, RIR-based effort). `knee_sensitive` / `knee_notes` and `joints` (joint => note) flag lifts that load a
+ * joint; the app shows the note to athletes with a limitation at that joint (see App\Support\Joints).
  *
  * Equipment keys are the same keys used for a gym's equipment list (see config/pt.php).
  */
@@ -17,6 +18,7 @@ return [
     // ───────────────────────────── Day 1 – Upper (strength) ─────────────────────────────
     [
         'slug' => 'barbell-bench-press', 'name' => 'Barbell bench press', 'fedb' => 'Barbell_Bench_Press_-_Medium_Grip',
+        'joints' => ['wrist' => 'Heavy pressing with a fixed bar holds the wrist bent back under load. Stack the bar over the forearm, use wrist wraps, or switch to dumbbells or a machine with a neutral grip.'],
         'category' => 'strength', 'mechanic' => 'compound', 'region' => 'upper', 'load_type' => 'barbell',
         'primary' => ['chest'], 'secondary' => ['triceps', 'front delts'],
         'equipment' => ['barbell', 'flat_bench'],
@@ -34,6 +36,7 @@ return [
     ],
     [
         'slug' => 'chest-supported-row', 'name' => 'Chest-supported T-bar row', 'fedb' => 'Lying_T-Bar_Row',
+        'joints' => ['wrist' => 'Grip loads the wrist; use the neutral handles and straps.'],
         'category' => 'strength', 'mechanic' => 'compound', 'region' => 'upper', 'load_type' => 'machine',
         'primary' => ['lats', 'middle back'], 'secondary' => ['rear delts', 'biceps'],
         'equipment' => ['t_bar_row'],
@@ -49,6 +52,7 @@ return [
     ],
     [
         'slug' => 'machine-row', 'name' => 'Machine row (chest-supported)', 'fedb' => 'Leverage_Iso_Row',
+        'joints' => ['wrist' => 'Grip loads the wrist; use the neutral handles and straps.'],
         'category' => 'strength', 'mechanic' => 'compound', 'region' => 'upper', 'load_type' => 'machine',
         'primary' => ['lats', 'middle back'], 'secondary' => ['rear delts', 'biceps'],
         'equipment' => ['row_machine'],
@@ -64,6 +68,7 @@ return [
     ],
     [
         'slug' => 'seated-dumbbell-shoulder-press', 'name' => 'Seated dumbbell shoulder press', 'fedb' => 'Seated_Dumbbell_Press',
+        'joints' => ['wrist' => 'Pressing loads the wrist in extension. Keep each dumbbell stacked over the forearm; a neutral grip (palms facing) is usually easiest. Go lighter if the wrist aches.'],
         'category' => 'strength', 'mechanic' => 'compound', 'region' => 'upper', 'load_type' => 'dumbbell',
         'primary' => ['shoulders'], 'secondary' => ['triceps'],
         'equipment' => ['dumbbells', 'adjustable_bench'],
@@ -80,6 +85,7 @@ return [
     ],
     [
         'slug' => 'wide-grip-lat-pulldown', 'name' => 'Wide-grip lat pulldown', 'fedb' => 'Wide-Grip_Lat_Pulldown',
+        'joints' => ['wrist' => 'A wide overhand grip bends the wrist. Use straps, or switch to neutral handles.'],
         'category' => 'strength', 'mechanic' => 'compound', 'region' => 'upper', 'load_type' => 'cable',
         'primary' => ['lats'], 'secondary' => ['biceps', 'middle back'],
         'equipment' => ['lat_pulldown'],
@@ -95,6 +101,7 @@ return [
     ],
     [
         'slug' => 'lat-pulldown', 'name' => 'Lat pulldown', 'fedb' => 'Full_Range-Of-Motion_Lat_Pulldown',
+        'joints' => ['wrist' => 'Grip loads the wrist. Neutral or close handles and lifting straps keep it comfortable.'],
         'category' => 'strength', 'mechanic' => 'compound', 'region' => 'upper', 'load_type' => 'cable',
         'primary' => ['lats'], 'secondary' => ['biceps', 'middle back'],
         'equipment' => ['lat_pulldown'],
@@ -125,6 +132,7 @@ return [
     ],
     [
         'slug' => 'ez-bar-curl', 'name' => 'EZ-bar curl', 'fedb' => 'EZ-Bar_Curl',
+        'joints' => ['wrist' => 'A fixed bar locks the wrist in; heavy curls strain it. Keep the wrist straight (don\'t curl it up) and go lighter, or use dumbbells or a cable so the wrist finds its own angle.'],
         'category' => 'strength', 'mechanic' => 'isolation', 'region' => 'upper', 'load_type' => 'barbell',
         'primary' => ['biceps'], 'secondary' => ['forearms'],
         'equipment' => ['ez_bar'],
@@ -140,6 +148,7 @@ return [
     ],
     [
         'slug' => 'overhead-cable-triceps-extension', 'name' => 'Overhead cable triceps extension', 'fedb' => 'Cable_Rope_Overhead_Triceps_Extension',
+        'joints' => ['wrist' => 'Use the rope so the wrist stays neutral, and keep it light if the wrist is sore.'],
         'category' => 'strength', 'mechanic' => 'isolation', 'region' => 'upper', 'load_type' => 'cable',
         'primary' => ['triceps'], 'secondary' => [],
         'equipment' => ['cable_station'],
@@ -173,6 +182,7 @@ return [
     ],
     [
         'slug' => 'romanian-deadlift', 'name' => 'Romanian deadlift', 'fedb' => 'Romanian_Deadlift',
+        'joints' => ['wrist' => 'Grip carries the load through the wrist. Use lifting straps so the wrist doesn\'t limit the lift; neutral handles are usually easiest.'],
         'category' => 'strength', 'mechanic' => 'compound', 'region' => 'lower', 'load_type' => 'barbell',
         'primary' => ['hamstrings'], 'secondary' => ['glutes', 'lower back'],
         'equipment' => ['barbell'],
@@ -250,6 +260,7 @@ return [
     ],
     [
         'slug' => 'hanging-knee-raise', 'name' => 'Hanging knee raise', 'fedb' => 'Hanging_Leg_Raise',
+        'joints' => ['wrist' => 'Hanging grip loads the wrist. Use elbow (ab) straps or a captain\'s chair, or do reverse crunches instead.'],
         'category' => 'core', 'mechanic' => 'isolation', 'region' => 'core', 'load_type' => 'bodyweight',
         'primary' => ['abs'], 'secondary' => ['hip flexors'],
         'equipment' => ['pullup_bar'],
@@ -295,6 +306,7 @@ return [
     ],
     [
         'slug' => 'plank', 'name' => 'Plank', 'fedb' => 'Plank',
+        'joints' => ['wrist' => 'Stay on the forearms, not the hands, so no weight goes through the wrists.'],
         'category' => 'core', 'mechanic' => 'isolation', 'region' => 'core', 'load_type' => 'time', 'measure' => 'time',
         'primary' => ['abs'], 'secondary' => ['shoulders', 'glutes'],
         'equipment' => [],
@@ -325,6 +337,7 @@ return [
     // ───────────────────────────── Day 4 – Push ─────────────────────────────
     [
         'slug' => 'incline-barbell-press', 'name' => 'Incline barbell press (30°)', 'fedb' => 'Barbell_Incline_Bench_Press_-_Medium_Grip',
+        'joints' => ['wrist' => 'Heavy pressing with a fixed bar holds the wrist bent back under load. Stack the bar over the forearm, use wrist wraps, or switch to dumbbells or a machine with a neutral grip.'],
         'category' => 'strength', 'mechanic' => 'compound', 'region' => 'upper', 'load_type' => 'barbell',
         'primary' => ['upper chest'], 'secondary' => ['front delts', 'triceps'],
         'equipment' => ['barbell', 'incline_bench'],
@@ -340,6 +353,7 @@ return [
     ],
     [
         'slug' => 'machine-chest-press', 'name' => 'Machine chest press', 'fedb' => 'Leverage_Chest_Press',
+        'joints' => ['wrist' => 'Use the neutral (vertical) handles if the machine has them and keep the wrist straight; usually the easiest press on a sore wrist.'],
         'category' => 'strength', 'mechanic' => 'compound', 'region' => 'upper', 'load_type' => 'machine',
         'primary' => ['chest'], 'secondary' => ['triceps', 'front delts'],
         'equipment' => ['chest_press_machine'],
@@ -354,6 +368,7 @@ return [
     ],
     [
         'slug' => 'machine-shoulder-press', 'name' => 'Machine shoulder press', 'fedb' => 'Leverage_Shoulder_Press',
+        'joints' => ['wrist' => 'Use the neutral handles if available and keep the wrist stacked over the forearm.'],
         'category' => 'strength', 'mechanic' => 'compound', 'region' => 'upper', 'load_type' => 'machine',
         'primary' => ['shoulders'], 'secondary' => ['triceps'],
         'equipment' => ['shoulder_press_machine'],
@@ -428,6 +443,7 @@ return [
     ],
     [
         'slug' => 'overhead-dumbbell-triceps-extension', 'name' => 'Overhead dumbbell triceps extension', 'fedb' => 'Standing_Dumbbell_Triceps_Extension',
+        'joints' => ['wrist' => 'The dumbbell bends the wrist back overhead. Go lighter, or use the cable rope so the wrist stays neutral.'],
         'category' => 'strength', 'mechanic' => 'isolation', 'region' => 'upper', 'load_type' => 'dumbbell',
         'primary' => ['triceps'], 'secondary' => [],
         'equipment' => ['dumbbells'],
@@ -444,6 +460,7 @@ return [
     // ───────────────────────────── Day 5 – Pull ─────────────────────────────
     [
         'slug' => 'pull-up', 'name' => 'Pull-up', 'fedb' => 'Pullups',
+        'joints' => ['wrist' => 'Hanging bodyweight loads grip and wrist. Use a neutral-grip bar or straps, or swap to the lat pulldown.'],
         'category' => 'strength', 'mechanic' => 'compound', 'region' => 'upper', 'load_type' => 'bodyweight',
         'primary' => ['lats'], 'secondary' => ['biceps', 'middle back'],
         'equipment' => ['pullup_bar'],
@@ -460,6 +477,7 @@ return [
     ],
     [
         'slug' => 'chin-up', 'name' => 'Chin-up', 'fedb' => 'Chin-Up',
+        'joints' => ['wrist' => 'The underhand grip twists the wrist under bodyweight. Use a neutral-grip bar or straps, or swap to the lat pulldown.'],
         'category' => 'strength', 'mechanic' => 'compound', 'region' => 'upper', 'load_type' => 'bodyweight',
         'primary' => ['lats'], 'secondary' => ['biceps'],
         'equipment' => ['pullup_bar'],
@@ -475,6 +493,7 @@ return [
     ],
     [
         'slug' => 'band-assisted-pull-up', 'name' => 'Band-assisted pull-up', 'fedb' => 'Band_Assisted_Pull-Up',
+        'joints' => ['wrist' => 'Hanging grip loads the wrist. Use a neutral-grip bar or straps.'],
         'category' => 'strength', 'mechanic' => 'compound', 'region' => 'upper', 'load_type' => 'bodyweight',
         'primary' => ['lats'], 'secondary' => ['biceps'],
         'equipment' => ['pullup_bar', 'resistance_bands'],
@@ -488,6 +507,7 @@ return [
     ],
     [
         'slug' => 'barbell-row', 'name' => 'Barbell row', 'fedb' => 'Bent_Over_Barbell_Row',
+        'joints' => ['wrist' => 'Heavy grip on a fixed bar. Use lifting straps, or swap to a chest-supported machine row with neutral handles.'],
         'category' => 'strength', 'mechanic' => 'compound', 'region' => 'upper', 'load_type' => 'barbell',
         'primary' => ['middle back', 'lats'], 'secondary' => ['rear delts', 'biceps', 'lower back'],
         'equipment' => ['barbell'],
@@ -503,6 +523,7 @@ return [
     ],
     [
         'slug' => 'close-grip-seated-cable-row', 'name' => 'Close-grip seated cable row', 'fedb' => 'Seated_Cable_Rows',
+        'joints' => ['wrist' => 'Grip loads the wrist; the neutral V-handle and straps keep it comfortable.'],
         'category' => 'strength', 'mechanic' => 'compound', 'region' => 'upper', 'load_type' => 'cable',
         'primary' => ['middle back', 'lats'], 'secondary' => ['biceps', 'rear delts'],
         'equipment' => ['seated_row_cable'],
@@ -518,6 +539,7 @@ return [
     ],
     [
         'slug' => 'single-arm-cable-pulldown', 'name' => 'Single-arm cable pulldown', 'fedb' => 'One_Arm_Lat_Pulldown',
+        'joints' => ['wrist' => 'Grip loads the wrist; use a strap or a D-handle that lets the wrist rotate.'],
         'category' => 'strength', 'mechanic' => 'isolation', 'region' => 'upper', 'load_type' => 'cable',
         'primary' => ['lats'], 'secondary' => [],
         'equipment' => ['cable_station'],
@@ -548,6 +570,7 @@ return [
     ],
     [
         'slug' => 'dumbbell-shrug', 'name' => 'Dumbbell shrug', 'fedb' => 'Dumbbell_Shrug',
+        'joints' => ['wrist' => 'Grip carries the load through the wrist. Use lifting straps so the wrist doesn\'t limit the lift; neutral handles are usually easiest.'],
         'category' => 'strength', 'mechanic' => 'isolation', 'region' => 'upper', 'load_type' => 'dumbbell',
         'primary' => ['traps'], 'secondary' => [],
         'equipment' => ['dumbbells'],
@@ -563,6 +586,7 @@ return [
     ],
     [
         'slug' => 'incline-dumbbell-curl', 'name' => 'Incline dumbbell curl', 'fedb' => 'Incline_Dumbbell_Curl',
+        'joints' => ['wrist' => 'Keep the wrist straight and in line with the forearm (don\'t curl it up). Lighten the load if the wrist aches; hammer grip is the most wrist-friendly.'],
         'category' => 'strength', 'mechanic' => 'isolation', 'region' => 'upper', 'load_type' => 'dumbbell',
         'primary' => ['biceps'], 'secondary' => [],
         'equipment' => ['dumbbells', 'adjustable_bench'],
@@ -655,6 +679,7 @@ return [
     ],
     [
         'slug' => 'dumbbell-reverse-lunge', 'name' => 'Dumbbell reverse lunge', 'fedb' => 'Dumbbell_Rear_Lunge',
+        'joints' => ['wrist' => 'Carrying the dumbbells loads grip and wrist; use straps, a Smith machine, or bodyweight.'],
         'category' => 'strength', 'mechanic' => 'compound', 'region' => 'lower', 'load_type' => 'dumbbell',
         'primary' => ['glutes', 'quads'], 'secondary' => ['hamstrings'],
         'equipment' => ['dumbbells'], 'knee_sensitive' => true,
@@ -732,6 +757,7 @@ return [
     ],
     [
         'slug' => 'cable-curl', 'name' => 'Cable curl', 'fedb' => 'Standing_Biceps_Cable_Curl',
+        'joints' => ['wrist' => 'Keep the wrist straight and in line with the forearm (don\'t curl it up). Lighten the load if the wrist aches; hammer grip is the most wrist-friendly.'],
         'category' => 'strength', 'mechanic' => 'isolation', 'region' => 'upper', 'load_type' => 'cable',
         'primary' => ['biceps'], 'secondary' => ['forearms'],
         'equipment' => ['cable_station'],
@@ -746,6 +772,7 @@ return [
     ],
     [
         'slug' => 'preacher-curl', 'name' => 'Preacher curl', 'fedb' => 'Preacher_Curl',
+        'joints' => ['wrist' => 'A fixed bar locks the wrist in; heavy curls strain it. Keep the wrist straight (don\'t curl it up) and go lighter, or use dumbbells or a cable so the wrist finds its own angle.'],
         'category' => 'strength', 'mechanic' => 'isolation', 'region' => 'upper', 'load_type' => 'barbell',
         'primary' => ['biceps'], 'secondary' => [],
         'equipment' => ['ez_bar', 'preacher_bench'],
@@ -762,6 +789,7 @@ return [
     // ───────────────────────────── Peak week / Day 100 / Day 99 ─────────────────────────────
     [
         'slug' => 'push-up', 'name' => 'Push-up', 'fedb' => 'Pushups',
+        'joints' => ['wrist' => 'Bodyweight on a bent-back wrist. Use push-up handles or hex dumbbells for a straight wrist, press from the knuckles, or raise the hands on a bench.'],
         'category' => 'strength', 'mechanic' => 'compound', 'region' => 'upper', 'load_type' => 'bodyweight',
         'primary' => ['chest'], 'secondary' => ['triceps', 'front delts', 'abs'],
         'equipment' => [],
@@ -837,6 +865,7 @@ return [
     ],
     [
         'slug' => 'dumbbell-bench-press', 'name' => 'Dumbbell bench press', 'fedb' => 'Dumbbell_Bench_Press',
+        'joints' => ['wrist' => 'Pressing loads the wrist in extension. Keep each dumbbell stacked over the forearm; a neutral grip (palms facing) is usually easiest. Go lighter if the wrist aches.'],
         'category' => 'strength', 'mechanic' => 'compound', 'region' => 'upper', 'load_type' => 'dumbbell',
         'primary' => ['chest'], 'secondary' => ['triceps', 'front delts'],
         'equipment' => ['dumbbells', 'flat_bench'],
@@ -852,6 +881,7 @@ return [
     ],
     [
         'slug' => 'incline-dumbbell-press', 'name' => 'Incline dumbbell press', 'fedb' => 'Incline_Dumbbell_Press',
+        'joints' => ['wrist' => 'Pressing loads the wrist in extension. Keep each dumbbell stacked over the forearm; a neutral grip (palms facing) is usually easiest. Go lighter if the wrist aches.'],
         'category' => 'strength', 'mechanic' => 'compound', 'region' => 'upper', 'load_type' => 'dumbbell',
         'primary' => ['upper chest'], 'secondary' => ['front delts', 'triceps'],
         'equipment' => ['dumbbells', 'adjustable_bench'],
@@ -866,6 +896,7 @@ return [
     ],
     [
         'slug' => 'dumbbell-floor-press', 'name' => 'Dumbbell floor press', 'fedb' => 'Dumbbell_Floor_Press',
+        'joints' => ['wrist' => 'Pressing loads the wrist in extension. Keep each dumbbell stacked over the forearm; a neutral grip (palms facing) is usually easiest. Go lighter if the wrist aches.'],
         'category' => 'strength', 'mechanic' => 'compound', 'region' => 'upper', 'load_type' => 'dumbbell',
         'primary' => ['chest'], 'secondary' => ['triceps'],
         'equipment' => ['dumbbells'],
@@ -895,6 +926,7 @@ return [
     ],
     [
         'slug' => 'one-arm-dumbbell-row', 'name' => 'One-arm dumbbell row', 'fedb' => 'One-Arm_Dumbbell_Row',
+        'joints' => ['wrist' => 'Grip carries the load through the wrist. Use lifting straps so the wrist doesn\'t limit the lift; neutral handles are usually easiest.'],
         'category' => 'strength', 'mechanic' => 'compound', 'region' => 'upper', 'load_type' => 'dumbbell',
         'primary' => ['lats', 'middle back'], 'secondary' => ['biceps', 'rear delts'],
         'equipment' => ['dumbbells', 'flat_bench'],
@@ -910,6 +942,7 @@ return [
     ],
     [
         'slug' => 'dumbbell-chest-supported-row', 'name' => 'Chest-supported dumbbell row', 'fedb' => 'Dumbbell_Incline_Row',
+        'joints' => ['wrist' => 'Grip carries the load through the wrist. Use lifting straps so the wrist doesn\'t limit the lift; neutral handles are usually easiest.'],
         'category' => 'strength', 'mechanic' => 'compound', 'region' => 'upper', 'load_type' => 'dumbbell',
         'primary' => ['middle back', 'lats'], 'secondary' => ['rear delts', 'biceps'],
         'equipment' => ['dumbbells', 'adjustable_bench'],
@@ -925,6 +958,7 @@ return [
     ],
     [
         'slug' => 'goblet-squat', 'name' => 'Goblet squat', 'fedb' => 'Goblet_Squat',
+        'joints' => ['wrist' => 'Holding the bell at the chest bends the wrists back. Hold it by the horns, cup a plate, or use the leg press.'],
         'category' => 'strength', 'mechanic' => 'compound', 'region' => 'lower', 'load_type' => 'dumbbell',
         'primary' => ['quads'], 'secondary' => ['glutes', 'adductors'],
         'equipment' => ['dumbbells'], 'knee_sensitive' => true,
@@ -939,6 +973,7 @@ return [
     ],
     [
         'slug' => 'split-squat', 'name' => 'Dumbbell split squat', 'fedb' => 'Split_Squat_with_Dumbbells',
+        'joints' => ['wrist' => 'Carrying the dumbbells loads grip and wrist; use straps, a Smith machine, or bodyweight.'],
         'category' => 'strength', 'mechanic' => 'compound', 'region' => 'lower', 'load_type' => 'dumbbell',
         'primary' => ['quads', 'glutes'], 'secondary' => ['hamstrings'],
         'equipment' => ['dumbbells'], 'knee_sensitive' => true,
@@ -955,6 +990,7 @@ return [
     ],
     [
         'slug' => 'dumbbell-romanian-deadlift', 'name' => 'Dumbbell Romanian deadlift', 'fedb' => 'Stiff-Legged_Dumbbell_Deadlift',
+        'joints' => ['wrist' => 'Grip carries the load through the wrist. Use lifting straps so the wrist doesn\'t limit the lift; neutral handles are usually easiest.'],
         'category' => 'strength', 'mechanic' => 'compound', 'region' => 'lower', 'load_type' => 'dumbbell',
         'primary' => ['hamstrings'], 'secondary' => ['glutes', 'lower back'],
         'equipment' => ['dumbbells'],
@@ -999,6 +1035,7 @@ return [
     ],
     [
         'slug' => 'dumbbell-shoulder-press-standing', 'name' => 'Standing dumbbell shoulder press', 'fedb' => 'Dumbbell_Shoulder_Press',
+        'joints' => ['wrist' => 'Pressing loads the wrist in extension. Keep each dumbbell stacked over the forearm; a neutral grip (palms facing) is usually easiest. Go lighter if the wrist aches.'],
         'category' => 'strength', 'mechanic' => 'compound', 'region' => 'upper', 'load_type' => 'dumbbell',
         'primary' => ['shoulders'], 'secondary' => ['triceps', 'abs'],
         'equipment' => ['dumbbells'],
@@ -1023,6 +1060,7 @@ return [
     ],
     [
         'slug' => 'dumbbell-curl', 'name' => 'Dumbbell curl', 'fedb' => 'Dumbbell_Bicep_Curl',
+        'joints' => ['wrist' => 'Keep the wrist straight and in line with the forearm (don\'t curl it up). Lighten the load if the wrist aches; hammer grip is the most wrist-friendly.'],
         'category' => 'strength', 'mechanic' => 'isolation', 'region' => 'upper', 'load_type' => 'dumbbell',
         'primary' => ['biceps'], 'secondary' => ['forearms'],
         'equipment' => ['dumbbells'],
@@ -1034,6 +1072,7 @@ return [
     ],
     [
         'slug' => 'dips', 'name' => 'Dips (triceps)', 'fedb' => 'Dips_-_Triceps_Version',
+        'joints' => ['wrist' => 'Full bodyweight through the wrist. Keep it stacked on neutral handles and stop if it hurts; pushdowns are a wrist-friendly swap.'],
         'category' => 'strength', 'mechanic' => 'compound', 'region' => 'upper', 'load_type' => 'bodyweight',
         'primary' => ['triceps'], 'secondary' => ['chest', 'front delts'],
         'equipment' => ['dip_station'],
@@ -1063,6 +1102,7 @@ return [
     ],
     [
         'slug' => 'inverted-row', 'name' => 'Inverted row', 'fedb' => 'Inverted_Row',
+        'joints' => ['wrist' => 'Bodyweight hangs from the hands; use straps or a neutral grip, or swap to a machine row.'],
         'category' => 'strength', 'mechanic' => 'compound', 'region' => 'upper', 'load_type' => 'bodyweight',
         'primary' => ['middle back', 'lats'], 'secondary' => ['biceps', 'rear delts'],
         'equipment' => ['barbell', 'squat_rack'],
@@ -1107,6 +1147,7 @@ return [
     ],
     [
         'slug' => 'barbell-shrug', 'name' => 'Barbell shrug', 'fedb' => 'Barbell_Shrug',
+        'joints' => ['wrist' => 'Grip carries the load through the wrist. Use lifting straps so the wrist doesn\'t limit the lift; neutral handles are usually easiest.'],
         'category' => 'strength', 'mechanic' => 'isolation', 'region' => 'upper', 'load_type' => 'barbell',
         'primary' => ['traps'], 'secondary' => [],
         'equipment' => ['barbell'],
@@ -1117,6 +1158,7 @@ return [
     ],
     [
         'slug' => 'smith-machine-bench-press', 'name' => 'Smith machine bench press', 'fedb' => 'Smith_Machine_Bench_Press',
+        'joints' => ['wrist' => 'Heavy pressing with a fixed bar holds the wrist bent back under load. Stack the bar over the forearm, use wrist wraps, or switch to dumbbells or a machine with a neutral grip.'],
         'category' => 'strength', 'mechanic' => 'compound', 'region' => 'upper', 'load_type' => 'machine',
         'primary' => ['chest'], 'secondary' => ['triceps', 'front delts'],
         'equipment' => ['smith_machine', 'flat_bench'],
@@ -1127,6 +1169,7 @@ return [
     ],
     [
         'slug' => 'smith-machine-incline-press', 'name' => 'Smith machine incline press', 'fedb' => 'Smith_Machine_Incline_Bench_Press',
+        'joints' => ['wrist' => 'Heavy pressing with a fixed bar holds the wrist bent back under load. Stack the bar over the forearm, use wrist wraps, or switch to dumbbells or a machine with a neutral grip.'],
         'category' => 'strength', 'mechanic' => 'compound', 'region' => 'upper', 'load_type' => 'machine',
         'primary' => ['upper chest'], 'secondary' => ['front delts', 'triceps'],
         'equipment' => ['smith_machine', 'adjustable_bench'],
@@ -1147,6 +1190,7 @@ return [
     ],
     [
         'slug' => 'one-arm-dumbbell-preacher-curl', 'name' => 'One-arm dumbbell preacher curl', 'fedb' => 'One_Arm_Dumbbell_Preacher_Curl',
+        'joints' => ['wrist' => 'Keep the wrist straight and in line with the forearm (don\'t curl it up). Lighten the load if the wrist aches; hammer grip is the most wrist-friendly.'],
         'category' => 'strength', 'mechanic' => 'isolation', 'region' => 'upper', 'load_type' => 'dumbbell',
         'primary' => ['biceps'], 'secondary' => [],
         'equipment' => ['dumbbells', 'preacher_bench'],
@@ -1165,5 +1209,108 @@ return [
         'cues' => ['Elbows pinned'],
         'mistakes' => ['Leaning over the band'],
         'alternatives' => ['triceps-rope-pushdown'],
+    ],
+    // ───────────────────────────── Glute focus and conditioning (added for more athletes and goals) ─────────────────────────────
+    [
+        'slug' => 'hip-abduction-machine', 'name' => 'Hip abduction machine', 'fedb' => 'Thigh_Abductor',
+        'category' => 'strength', 'mechanic' => 'isolation', 'region' => 'lower', 'load_type' => 'machine',
+        'primary' => ['glutes'], 'secondary' => ['abductors'],
+        'equipment' => ['hip_abduction_machine'],
+        'instructions' => [
+            'Sit with your back against the pad and the pads on the outside of the knees.',
+            'Push the knees out as far as you can control, pause for a second.',
+            'Return slowly until the plates almost touch.',
+        ],
+        'cues' => ['Lean slightly forward for more glute', 'Pause at the widest point', 'Slow on the way back'],
+        'mistakes' => ['Letting the weight slam back', 'Bouncing out of the bottom'],
+        'alternatives' => ['cable-glute-kickback', 'single-leg-glute-bridge'],
+    ],
+    [
+        'slug' => 'hip-adduction-machine', 'name' => 'Hip adduction machine', 'fedb' => 'Thigh_Adductor',
+        'category' => 'strength', 'mechanic' => 'isolation', 'region' => 'lower', 'load_type' => 'machine',
+        'primary' => ['adductors'], 'secondary' => [],
+        'equipment' => ['hip_adduction_machine'],
+        'instructions' => [
+            'Sit with your back against the pad and the pads on the inside of the knees, legs wide.',
+            'Squeeze the knees together, pause for a second.',
+            'Open slowly to a comfortable stretch.',
+        ],
+        'cues' => ['Control the stretch', 'Pause when the pads meet'],
+        'mistakes' => ['Starting wider than is comfortable', 'Letting the stack drop'],
+        'alternatives' => ['leg-press-high-wide'],
+    ],
+    [
+        'slug' => 'cable-glute-kickback', 'name' => 'Cable glute kickback', 'fedb' => 'One-Legged_Cable_Kickback',
+        'category' => 'strength', 'mechanic' => 'isolation', 'region' => 'lower', 'load_type' => 'cable',
+        'primary' => ['glutes'], 'secondary' => ['hamstrings'],
+        'equipment' => ['cable_station', 'ankle_strap'],
+        'instructions' => [
+            'Attach an ankle strap to a low pulley. Face the stack and hold the frame, slight forward lean.',
+            'With a soft knee, drive the working leg back and slightly up, squeezing the glute.',
+            'Pause, then return slowly without letting the stack rest.',
+        ],
+        'cues' => ['Squeeze the glute, not the lower back', 'Hips square to the stack', 'Slow return'],
+        'mistakes' => ['Arching the lower back to get the leg higher', 'Swinging the leg'],
+        'alternatives' => ['hip-abduction-machine', 'single-leg-glute-bridge'],
+        'weight_note' => 'Per leg.',
+    ],
+    [
+        'slug' => 'dumbbell-step-up', 'name' => 'Dumbbell step-up', 'fedb' => 'Dumbbell_Step_Ups',
+        'joints' => ['knee' => 'Use a lower box (knee at or below 90°) and step up slowly; stop if the knee hurts.', 'wrist' => 'Carrying the dumbbells loads grip and wrist; use straps or bodyweight.'],
+        'category' => 'strength', 'mechanic' => 'compound', 'region' => 'lower', 'load_type' => 'dumbbell',
+        'primary' => ['quads', 'glutes'], 'secondary' => ['hamstrings', 'calves'],
+        'equipment' => ['dumbbells', 'step_box'],
+        'instructions' => [
+            'Stand facing a box or bench with a dumbbell in each hand.',
+            'Place one whole foot on the box and drive through that heel to stand up on it.',
+            'Lower slowly with the same leg. Finish all reps, then switch.',
+        ],
+        'cues' => ['Push through the heel of the top foot', 'Don\'t push off the bottom foot', 'Slow on the way down'],
+        'mistakes' => ['Box too high', 'Knee caving in', 'Bouncing off the back foot'],
+        'alternatives' => ['split-squat', 'dumbbell-reverse-lunge', 'leg-press'],
+        'weight_note' => 'Weight is per dumbbell.',
+    ],
+    [
+        'slug' => 'barbell-glute-bridge', 'name' => 'Barbell glute bridge', 'fedb' => 'Barbell_Glute_Bridge',
+        'category' => 'strength', 'mechanic' => 'compound', 'region' => 'lower', 'load_type' => 'barbell',
+        'primary' => ['glutes'], 'secondary' => ['hamstrings'],
+        'equipment' => ['barbell', 'mat'],
+        'instructions' => [
+            'Lie on the floor with a padded bar over the hips, knees bent and feet flat.',
+            'Drive through the heels to lift the hips until the body is straight from knees to shoulders.',
+            'Squeeze the glutes for a second at the top, then lower under control.',
+        ],
+        'cues' => ['Chin tucked, ribs down', 'Push through the heels', 'Squeeze at the top'],
+        'mistakes' => ['Over-arching the lower back', 'Pushing through the toes'],
+        'alternatives' => ['barbell-hip-thrust', 'hip-thrust-machine', 'single-leg-glute-bridge'],
+    ],
+    [
+        'slug' => 'elliptical', 'name' => 'Elliptical trainer', 'fedb' => 'Elliptical_Trainer',
+        'category' => 'cardio', 'mechanic' => 'compound', 'region' => 'full', 'load_type' => 'time', 'measure' => 'duration',
+        'primary' => ['quads'], 'secondary' => ['glutes', 'hamstrings', 'calves'],
+        'equipment' => ['elliptical'],
+        'instructions' => [
+            'Step on, hold the handles lightly and start at an easy pace.',
+            'Keep the heels down and push through the whole foot.',
+            'Work at the pace the session asks for (zone 2: you can talk in full sentences).',
+        ],
+        'cues' => ['Tall posture', 'Light grip', 'Smooth rhythm'],
+        'mistakes' => ['Leaning on the handles', 'Going too hard on easy days'],
+        'alternatives' => ['stationary-bike', 'incline-walk', 'stair-climber'],
+    ],
+    [
+        'slug' => 'stair-climber', 'name' => 'Stair climber', 'fedb' => 'Stairmaster',
+        'joints' => ['knee' => 'Short, steady steps; drop the speed or switch to the bike if the knee complains.'],
+        'category' => 'cardio', 'mechanic' => 'compound', 'region' => 'full', 'load_type' => 'time', 'measure' => 'duration',
+        'primary' => ['glutes', 'quads'], 'secondary' => ['hamstrings', 'calves'],
+        'equipment' => ['stair_climber'],
+        'instructions' => [
+            'Start slowly and build to a steady pace.',
+            'Stand tall and use the rails for balance only.',
+            'Step with the whole foot and drive through the heel.',
+        ],
+        'cues' => ['Hands light on the rails', 'Whole foot on each step', 'Steady breathing'],
+        'mistakes' => ['Hanging on the rails', 'Leaning far forward'],
+        'alternatives' => ['incline-walk', 'elliptical', 'stationary-bike'],
     ],
 ];

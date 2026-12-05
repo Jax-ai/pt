@@ -19,7 +19,7 @@ class RegenerateProgram extends BaseTool
     {
         return [
             'from' => $schema->string()->description('Default today'),
-            'to' => $schema->string()->description('Default Day 100'),
+            'to' => $schema->string()->description('Default: the last program day'),
             'reset_custom' => $schema->boolean()->description('Also overwrite custom days in the range (default false)'),
         ];
     }
@@ -27,8 +27,12 @@ class RegenerateProgram extends BaseTool
     protected function run(Request $request): Response
     {
         $p = $this->program();
+        if (! $p->hasProgram()) {
+            return Response::error('There is no program yet. Build one with set_program.');
+        }
+        $total = $p->totalDays();
         $from = max(1, $p->dayNumber($this->date($request->get('from'))));
-        $to = $request->get('to') ? min(100, $p->dayNumber($this->date($request->get('to')))) : 100;
+        $to = $request->get('to') ? min($total, $p->dayNumber($this->date($request->get('to')))) : $total;
         if ($request->get('reset_custom')) {
             PlannedWorkout::where('is_custom', true)->whereBetween('day_number', [$from, $to])->whereDoesntHave('sessions', fn ($q) => $q->where('status', '!=', 'abandoned'))->update(['is_custom' => false]);
         }

@@ -3,10 +3,12 @@
 namespace App\Livewire;
 
 use App\Models\BodyScan;
+use App\Models\DailyLog;
 use App\Services\AiAnalyst;
 use App\Services\ImageService;
 use App\Services\ProgramService;
 use App\Services\ScanAnalyzer;
+use App\Support\CurrentAthlete;
 use Illuminate\Support\Facades\Storage;
 use Livewire\Attributes\Title;
 use Livewire\Component;
@@ -61,18 +63,19 @@ class BodyScans extends Component
     {
         $this->validate(['uploads.*' => 'image|max:20480']);
         foreach ($this->uploads as $file) {
-            $this->shots[] = $images->store($file, 'scans', 2400, 400)['path'];
+            $this->shots[] = $images->store($file, app(CurrentAthlete::class)->require()->mediaDir('scans'), 2400, 400)['path'];
         }
         $this->uploads = [];
     }
 
     public function extract(AiAnalyst $ai): void
     {
-        if (! $this->shots) {
+        $shots = $this->ownShots();
+        if (! $shots) {
             return;
         }
         try {
-            $data = $ai->extractScan(array_map(fn ($p) => Storage::disk('local')->path($p), $this->shots));
+            $data = $ai->extractScan(array_map(fn ($p) => Storage::disk('local')->path($p), $shots));
             foreach ($data as $k => $v) {
                 if ($v !== null && array_key_exists($k, $this->form)) {
                     $this->form[$k] = $v;
@@ -92,11 +95,11 @@ class BodyScans extends Component
             $rules["form.$f"] = 'nullable|numeric';
         }
         $this->validate($rules);
-        $attrs = collect($this->form)->map(fn ($v) => $v === '' ? null : $v)->all();
-        $attrs['screenshots'] = $this->shots;
+        $attrs = collect($this->form)->only([...array_keys(BodyScan::FIELDS), 'date', 'notes'])->map(fn ($v) => $v === '' ? null : $v)->all();
+        $attrs['screenshots'] = $this->ownShots();
         $scan = $this->editingId ? tap(BodyScan::findOrFail($this->editingId))->update($attrs) : BodyScan::create($attrs + ['source' => 'technogym']);
         if ($scan->weight) {
-            \App\Models\DailyLog::updateOrCreate(['date' => $scan->date->toDateString()], ['weight' => $scan->weight]);
+            DailyLog::updateOrCreate(['date' => $scan->date->toDateString()], ['weight' => $scan->weight]);
         }
         $rule = $analyzer->analyse($scan);
         $scan->update(['analysis_data' => $rule]);
@@ -112,6 +115,21 @@ class BodyScans extends Component
         $this->dispatch('toast', message: 'Scan saved');
     }
 
+    /**
+     * Screenshot paths are kept in the browser between requests, so only trust the athlete's own: files in their scans
+     * folder, or the ones already on the scan being edited.
+     *
+     * @return list<string>
+     */
+    private function ownShots(): array
+    {
+        $existing = $this->editingId ? (BodyScan::find($this->editingId)?->screenshots ?? []) : [];
+        $folder = app(CurrentAthlete::class)->require()->mediaDir('scans').'/';
+
+        return array_values(array_filter($this->shots, fn ($path) => is_string($path)
+            && (in_array($path, $existing, true) || (str_starts_with($path, $folder) && ! str_contains($path, '..')))));
+    }
+
     public function delete(int $id): void
     {
         $s = BodyScan::findOrFail($id);
@@ -119,9 +137,11 @@ class BodyScans extends Component
         $s->delete();
     }
 
-    public function render(ScanAnalyzer $analyzer, AiAnalyst $ai)
+    public function render(ScanAnalyzer $analyzer, AiAnalyst $ai, ProgramService $program)
     {
         $scans = BodyScan::orderByDesc('date')->get();
+        $total = $program->totalDays();
+        $midDay = intdiv($total, 2);
         $latest = $scans->first();
         $series = $scans->sortBy('date')->values();
 
@@ -130,6 +150,12 @@ class BodyScans extends Component
             'latest' => $latest,
             'analysis' => $latest ? $analyzer->analyse($latest) : null,
             'aiEnabled' => $ai->enabled(),
+            'athlete' => $program->athlete(),
+            'rescans' => $program->hasProgram() ? [
+                ['day' => $midDay, 'date' => $program->start()->addDays($midDay - 1)],
+                ['day' => $total, 'date' => $program->endDate()],
+            ] : [],
+            'firstScan' => $scans->last(),
             'fields' => BodyScan::FIELDS,
             'chart' => [
                 'labels' => $series->map(fn ($s) => $s->date->format('j M'))->values(),

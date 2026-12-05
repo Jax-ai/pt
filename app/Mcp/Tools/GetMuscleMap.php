@@ -11,7 +11,7 @@ use Laravel\Mcp\Response;
 use Laravel\Mcp\Server\Attributes\Description;
 use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
 
-#[Description('The 3D muscle map (app page /physique). Returns: the 1–10 scale, every muscle group\'s level and Claude\'s notes, the physique tiers (lean → open bodybuilding), the saved target tier, size % and proportion % vs the target, overall % of target, biggest gaps, exercises per muscle, and history (snapshots plus level change per muscle since the first and the previous snapshot). Read this before save_muscle_map, set_physique_target or planning extra volume for lagging muscles.')]
+#[Description('The 3D muscle map (app page /physique). Returns: the 1–10 scale, every muscle group\'s level and Claude\'s notes, the physique tiers for the athlete\'s sex (men: lean → open bodybuilding; women: lean → women\'s physique), the saved target tier, size % and proportion % vs the target, overall % of target, biggest gaps, exercises per muscle, and history (snapshots plus level change per muscle since the first and the previous snapshot). Read this before save_muscle_map, set_physique_target or planning extra volume for lagging muscles.')]
 #[IsReadOnly]
 class GetMuscleMap extends BaseTool
 {
@@ -20,7 +20,7 @@ class GetMuscleMap extends BaseTool
     public function schema(JsonSchema $schema): array
     {
         return [
-            'tier' => $schema->string()->enum(array_keys(Physique::TIERS))->description('Compare with this tier instead of the saved target (does not change it)'),
+            'tier' => $schema->string()->enum(Physique::allTierKeys())->description('Compare with this tier instead of the saved target (does not change it)'),
             'snapshot_id' => $schema->integer()->description('Show a past snapshot (ids are in history.snapshots) instead of the latest'),
         ];
     }

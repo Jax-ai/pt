@@ -2,29 +2,40 @@
 
 return [
 
-    // Day 1 of the 100-day block. 1 Dec 2026 is a Tuesday, so each 7-day cycle runs Tuesday to Monday.
-    'program_start' => env('PT_PROGRAM_START', '2026-12-01'),
-    'program_days' => 100,
     'timezone' => env('APP_TIMEZONE', 'Africa/Johannesburg'),
 
-    'athlete' => [
+    /*
+     * Every account has its own profile and program in the database (users table, phases, workout templates…).
+     * What follows down to 'strength_test' is the original athlete's 100-day lean bulk: DatabaseSeeder gives it to the
+     * first account on a fresh install. Other athletes' programs are built by Claude over MCP (set_program).
+     */
+    'default_athlete' => [
+        'sex' => 'male',
         'height_cm' => 178,
+        'goal' => 'lean_bulk',
+        // Day 1 of the 100-day block. 1 Dec 2026 is a Tuesday, so each 7-day cycle runs Tuesday to Monday.
+        'program_start' => env('PT_PROGRAM_START', '2026-12-01'),
+        'program_days' => 100,
         'start_weight' => 73.0,
         'target_weight_min' => 77.0,
         'target_weight_max' => 78.0,
-        'weekly_gain_target' => 0.3,
-        'long_term_weight' => 85.0,
-    ],
-
-    // Day-100 targets from the program (scan 14 Nov 2026 baseline).
-    'targets' => [
-        'weight' => ['now' => 73.0, 'min' => 77, 'max' => 78, 'unit' => 'kg', 'label' => 'Weight'],
-        'body_fat_pct' => ['now' => 13.3, 'min' => 13, 'max' => 15, 'unit' => '%', 'label' => 'Body fat', 'lower_is_better' => false],
-        'smm' => ['now' => 36.3, 'min' => 37.5, 'max' => 38.5, 'unit' => 'kg', 'label' => 'Skeletal muscle'],
-        'ffm' => ['now' => 63.3, 'min' => 65.5, 'max' => 67, 'unit' => 'kg', 'label' => 'Fat-free mass'],
-        'phase_angle' => ['now' => 7, 'min' => 7, 'max' => null, 'unit' => '°', 'label' => 'Phase angle'],
-        'ecw_tbw' => ['now' => 0.37, 'min' => null, 'max' => 0.38, 'unit' => '', 'label' => 'ECW / TBW'],
-        'bmr' => ['now' => 1751, 'min' => 1800, 'max' => null, 'unit' => 'kcal', 'label' => 'BMR'],
+        'weekly_rate' => 0.3,
+        // Day-100 targets from the program (scan 14 Nov 2026 baseline).
+        'body_targets' => [
+            'weight' => ['now' => 73.0, 'min' => 77, 'max' => 78, 'unit' => 'kg', 'label' => 'Weight'],
+            'body_fat_pct' => ['now' => 13.3, 'min' => 13, 'max' => 15, 'unit' => '%', 'label' => 'Body fat'],
+            'smm' => ['now' => 36.3, 'min' => 37.5, 'max' => 38.5, 'unit' => 'kg', 'label' => 'Skeletal muscle'],
+            'ffm' => ['now' => 63.3, 'min' => 65.5, 'max' => 67, 'unit' => 'kg', 'label' => 'Fat-free mass'],
+            'phase_angle' => ['now' => 7, 'min' => 7, 'max' => null, 'unit' => '°', 'label' => 'Phase angle'],
+            'ecw_tbw' => ['now' => 0.37, 'min' => null, 'max' => 0.38, 'unit' => '', 'label' => 'ECW / TBW'],
+            'bmr' => ['now' => 1751, 'min' => 1800, 'max' => null, 'unit' => 'kcal', 'label' => 'BMR'],
+        ],
+        'limitations' => [[
+            'joint' => 'knee', 'side' => null, 'pain_limit' => 3,
+            'notes' => 'Limits heavy deep knee flexion. Pain up to 3/10 is fine if gone by the next morning; more means swap the exercise for the week. Swaps: hack squat → shorter-range leg press or box squat; reverse lunge → cable pull-through; leg extension → drop it or top half only. No heavy free-bar back squat. 3-second lowering on squats and presses.',
+            'avoid' => [], 'caps' => [],
+        ]],
+        'coach_brief' => "100-day lean bulk: 73 → 77–78 kg at about 0.3 kg/week, 13–15% body fat, skeletal muscle 37.5–38.5 kg. Long term: about 85 kg and physique stage prep.\nTraining: 7 days a week (5 lifting, 1 recovery, 1 pump), every muscle twice a week, double progression on every lift.\nCardio: two easy 30–40 min bike sessions a week (days 3 and 7) and 7–9k steps a day.\nMeal plan: 5 meals ≈ 3,020 kcal, 190 g protein, 395 g carbs, 70 g fat; boosters of 150 kcal when calories rise.\nRe-scan on Day 50 and Day 100 under the same conditions. Peak week: do not cut water or sodium.",
     ],
 
     'rest' => ['compound' => 150, 'isolation' => 75, 'core' => 60, 'cardio' => 0],
@@ -36,7 +47,7 @@ return [
         'deload_met' => 3.5,
         'cardio_met' => 5.0,
         'mobility_met' => 2.5,
-        'exercise_mets' => ['stationary-bike' => 5.5, 'walk' => 3.5, 'incline-walk' => 6.0, 'rowing-machine' => 7.0],
+        'exercise_mets' => ['stationary-bike' => 5.5, 'walk' => 3.5, 'incline-walk' => 6.0, 'rowing-machine' => 7.0, 'elliptical' => 5.0, 'stair-climber' => 9.0],
         'seconds_per_rep' => 4, // time under tension per rep, for Strava's active time
     ],
 
@@ -53,9 +64,12 @@ return [
             'adjustable_bench' => 'Adjustable bench',
             'preacher_bench' => 'Preacher curl bench',
             'smith_machine' => 'Smith machine',
+            'trap_bar' => 'Trap / hex bar',
+            'step_box' => 'Step / plyo box',
         ],
         'Cables' => [
             'cable_station' => 'Cable station / crossover (adjustable pulleys)',
+            'ankle_strap' => 'Cable ankle strap',
             'lat_pulldown' => 'Lat pulldown',
             'seated_row_cable' => 'Seated cable row',
         ],
@@ -73,6 +87,9 @@ return [
             'seated_leg_curl' => 'Seated leg curl',
             'lying_leg_curl' => 'Lying leg curl',
             'hip_thrust_machine' => 'Hip thrust / glute drive machine',
+            'hip_abduction_machine' => 'Hip abduction machine (outer thigh)',
+            'hip_adduction_machine' => 'Hip adduction machine (inner thigh)',
+            'glute_kickback_machine' => 'Glute kickback machine',
             'standing_calf' => 'Standing calf raise',
             'seated_calf' => 'Seated calf raise',
             'back_extension' => '45° back extension',
@@ -81,12 +98,16 @@ return [
             'pullup_bar' => 'Pull-up bar / captain\'s chair',
             'dip_station' => 'Dip station',
             'resistance_bands' => 'Resistance bands',
+            'mini_bands' => 'Mini loop bands',
+            'lifting_straps' => 'Lifting straps / wrist wraps',
             'mat' => 'Mat / floor space',
         ],
         'Cardio' => [
             'stationary_bike' => 'Stationary bike',
             'treadmill' => 'Treadmill',
             'rower' => 'Rowing machine',
+            'elliptical' => 'Elliptical / cross-trainer',
+            'stair_climber' => 'Stair climber',
         ],
     ],
 
@@ -95,7 +116,6 @@ return [
         'equipment_taken' => 'Machine taken / gym busy',
         'pain' => 'Pain or discomfort',
         'injury' => 'Injury',
-        'knee' => 'Knee above 3/10',
         'time' => 'Short on time',
         'preference' => 'Preference / felt better',
         'other' => 'Other',
@@ -103,10 +123,10 @@ return [
 
     // Phases. set_mode drives how the template's sets are adjusted.
     'phases' => [
-        ['key' => 'foundation', 'name' => 'Foundation', 'start_day' => 1, 'end_day' => 21, 'rir' => '2-3', 'set_mode' => 'minus_one',
+        ['key' => 'foundation', 'name' => 'Foundation', 'start_day' => 1, 'end_day' => 21, 'rir' => '2-3', 'set_mode' => 'minus_one', 'recovery_cycle_days' => [7],
             'focus' => 'Learn the plan, technique, baseline strength', 'calories' => 3000, 'protein' => [170, 190], 'carbs' => 395, 'fat' => [65, 80],
             'notes' => 'One fewer set on each exercise than listed. Day 7 is a recovery day (bike + mobility).'],
-        ['key' => 'deload_1', 'name' => 'Deload', 'start_day' => 22, 'end_day' => 28, 'rir' => '4', 'set_mode' => 'half',
+        ['key' => 'deload_1', 'name' => 'Deload', 'start_day' => 22, 'end_day' => 28, 'rir' => '4', 'set_mode' => 'half', 'recovery_cycle_days' => [7],
             'focus' => 'Recover over Christmas', 'calories' => 3000, 'protein' => [170, 190], 'carbs' => 395, 'fat' => [65, 80], 'deload' => true,
             'notes' => 'Half the sets, weights 10% lighter, keep the bike sessions. Have the festive meals, keep protein up at every meal.'],
         ['key' => 'volume', 'name' => 'Volume', 'start_day' => 29, 'end_day' => 56, 'rir' => '1-2', 'set_mode' => 'as_listed',
@@ -188,13 +208,13 @@ return [
         ]],
     ],
 
-    // Phase 1 / deload-1 Day 7: a second recovery day.
+    // A phase's recovery_cycle_days (e.g. Day 7 in Foundation): bike + mobility instead of the split day.
     'recovery_day_7' => [
         ['slug' => 'stationary-bike', 'sets' => 1, 'minutes' => '30-40', 'note' => 'Conversational pace (zone 2)'],
         ['slug' => 'mobility-flow', 'sets' => 1, 'minutes' => '10-10'],
     ],
 
-    // Days 97–98: light full-body pump, 2 × 12–15 on one exercise per muscle.
+    // Peak phase, 4th and 3rd last days (97–98 of 100): light full-body pump, 2 × 12–15 on one exercise per muscle.
     'peak_pump' => ['machine-chest-press', 'lat-pulldown', 'machine-shoulder-press', 'cable-lateral-raise', 'leg-press', 'seated-leg-curl', 'cable-curl', 'triceps-rope-pushdown', 'standing-calf-raise'],
 
     // Strength test (rep-max sets). Order alternates lower and upper body.

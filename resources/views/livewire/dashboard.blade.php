@@ -5,7 +5,8 @@
         <div>
             <p class="eyebrow">{{ $today->format('l, j F') }}</p>
             <h1 class="mt-1 font-display text-4xl tracking-tight sm:text-5xl">
-                @if (! $status['started']) Starts in {{ $status['days_to_start'] }} {{ Str::plural('day', $status['days_to_start']) }}
+                @if (! $status['has_program']) Hi {{ $athlete->firstName() }}
+                @elseif (! $status['started']) Starts in {{ $status['days_to_start'] }} {{ Str::plural('day', $status['days_to_start']) }}
                 @elseif ($status['finished']) Block complete
                 @else Day {{ $status['day'] }} <span class="text-mute">/ {{ $status['total'] }}</span> @endif
             </h1>
@@ -17,23 +18,38 @@
 
     <x-install-app variant="banner" />
 
-    {{-- Program progress bar --}}
-    <div class="card card-pad">
-        <div class="mb-2 flex items-center justify-between text-xs text-dim">
-            <span>1 Dec</span>
-            <span>{{ $status['started'] ? 'Week '.$status['week'].' · '.$status['days_left'].' days left' : 'Day 1 is Tue 1 Dec' }}</span>
-            <span>10 Mar</span>
+    @if ($status['has_program'])
+        {{-- Program progress bar --}}
+        <div class="card card-pad">
+            <div class="mb-2 flex items-center justify-between text-xs text-dim">
+                <span>{{ $status['start_date']->format('j M') }}</span>
+                <span>{{ $status['started'] ? 'Week '.$status['week'].' · '.$status['days_left'].' days left' : 'Day 1 is '.$status['start_date']->format('D j M') }}</span>
+                <span>{{ $status['end_date']->format('j M') }}</span>
+            </div>
+            <div class="relative h-3 overflow-hidden rounded-full bg-raise">
+                @foreach ($phases as $p)
+                    <div class="absolute inset-y-0 {{ $p->is_deload ? 'bg-sky/25' : 'bg-fg/[0.05]' }} border-r border-ink" style="left: {{ round(($p->start_day - 1) / $status['total'] * 100, 2) }}%; width: {{ round(($p->end_day - $p->start_day + 1) / $status['total'] * 100, 2) }}%" title="{{ $p->name }}"></div>
+                @endforeach
+                <div class="absolute inset-y-0 left-0 rounded-full bg-brand" style="width: {{ round($status['progress'] * 100, 1) }}%"></div>
+            </div>
+            <div class="mt-2 flex justify-between text-[10px] uppercase tracking-wider text-mute">
+                @foreach ($phases->reject->is_deload->unique('name') as $p)<span>{{ $p->name }}</span>@endforeach
+            </div>
         </div>
-        <div class="relative h-3 overflow-hidden rounded-full bg-raise">
-            @foreach (\App\Models\Phase::orderBy('start_day')->get() as $p)
-                <div class="absolute inset-y-0 {{ $p->is_deload ? 'bg-sky/25' : 'bg-fg/[0.05]' }} border-r border-ink" style="left: {{ ($p->start_day - 1) }}%; width: {{ $p->end_day - $p->start_day + 1 }}%" title="{{ $p->name }}"></div>
-            @endforeach
-            <div class="absolute inset-y-0 left-0 rounded-full bg-brand" style="width: {{ round($status['progress'] * 100, 1) }}%"></div>
-        </div>
-        <div class="mt-2 flex justify-between text-[10px] uppercase tracking-wider text-mute">
-            <span>Foundation</span><span>Volume</span><span>Intensify</span><span>Peak</span>
-        </div>
-    </div>
+    @else
+        {{-- New athlete: nothing planned yet --}}
+        <section class="card card-pad">
+            <p class="eyebrow">Getting started</p>
+            <h2 class="mt-1 text-2xl font-semibold">Let's build your program</h2>
+            <p class="mt-1 text-sm text-dim">Claude builds your program from your goal, body scan, photos and any injuries, then it shows up here day by day.</p>
+            <ol class="mt-4 space-y-2 text-sm">
+                <li class="flex gap-3"><span class="num w-5 text-brand">1</span><a href="{{ route('settings') }}#profile" wire:navigate class="text-dim hover:text-fg">Fill in your profile, goal and any injuries in <b class="text-fg">Settings</b></a></li>
+                <li class="flex gap-3"><span class="num w-5 text-brand">2</span><a href="{{ route('settings') }}#claude" wire:navigate class="text-dim hover:text-fg">Connect Claude to the app (Settings → Claude) and sign in with this account</a></li>
+                <li class="flex gap-3"><span class="num w-5 text-brand">3</span><a href="{{ route('scans') }}" wire:navigate class="text-dim hover:text-fg">Add your body scan and take your first progress photos</a></li>
+                <li class="flex gap-3"><span class="num w-5 text-brand">4</span><span class="text-dim">Ask Claude: <i class="text-fg">“Build my program.”</i></span></li>
+            </ol>
+        </section>
+    @endif
 
     @foreach ($warnings as $w)
         <div class="flex items-start gap-3 rounded-2xl border border-amber/30 bg-amber/10 p-4 text-sm text-amber"><x-icon name="alert" class="mt-0.5 size-5 shrink-0" />{{ $w['text'] }}</div>
@@ -71,12 +87,17 @@
                             <a href="{{ route('today') }}" wire:navigate class="btn-ghost btn-lg">Details</a>
                         </div>
                     @endif
-                @elseif (! $status['started'])
-                    <h2 class="mt-1 text-2xl font-semibold">{{ $testDone ? 'Rest day' : 'Strength test' }}</h2>
-                    <p class="mt-1 text-sm text-dim">{{ $testDone ? 'Rest before Day 1 tomorrow. Prep food, get 8 hours of sleep.' : 'Test 13 lifts to set your working weights for all 100 days. Allow 90–100 min.' }}</p>
-                    @unless ($testDone)
+                @elseif ($status['has_program'] && ! $status['started'])
+                    @php $needsTest = $hasTest && ! $testDone; @endphp
+                    <h2 class="mt-1 text-2xl font-semibold">{{ $needsTest ? 'Strength test' : 'Rest day' }}</h2>
+                    <p class="mt-1 text-sm text-dim">{{ $needsTest ? 'Test '.count($athlete->strengthTestProtocol()).' lifts to set your working weights for all '.$status['total'].' days. Allow 90–100 min.' : 'Rest before Day 1. Prep food, get 8 hours of sleep.' }}</p>
+                    @if ($needsTest)
                         <a href="{{ route('strength-test') }}" wire:navigate class="btn-primary btn-lg mt-5"><x-icon name="trophy" class="size-5" /> Start strength test</a>
-                    @endunless
+                    @endif
+                @elseif (! $status['has_program'])
+                    <h2 class="mt-1 text-2xl font-semibold">Nothing planned yet</h2>
+                    <p class="mt-1 text-sm text-dim">Once Claude has built your program, today's workout shows here. You can still log a freestyle workout.</p>
+                    <a href="{{ route('train') }}" wire:navigate class="btn-ghost btn-lg mt-5"><x-icon name="play" class="size-5" /> Freestyle workout</a>
                 @else
                     <h2 class="mt-1 text-2xl font-semibold">Rest</h2>
                 @endif
@@ -94,7 +115,7 @@
                 <div>
                     <p class="eyebrow">Body weight</p>
                     <p class="mt-1 num text-5xl">{{ $latest ? Format::kg($latest->weight) : '–' }}<span class="ml-1 text-xl text-mute">kg</span></p>
-                    <p class="text-xs text-mute">{{ $latest ? ($latest->date->isToday() ? 'Today' : $latest->date->format('j M')) : 'No weigh-ins yet' }} · target today {{ Format::kg($targetWeight) }} kg</p>
+                    <p class="text-xs text-mute">{{ $latest ? ($latest->date->isToday() ? 'Today' : $latest->date->format('j M')) : 'No weigh-ins yet' }}@if ($targetWeight !== null) · target today {{ Format::kg($targetWeight) }} kg @endif</p>
                 </div>
                 @if ($advice['change'] !== null)
                     <span class="{{ ['ok' => 'chip-brand', 'up' => 'chip-amber', 'down' => 'chip-rose', 'watch' => 'chip-amber'][$advice['status']] ?? 'chip' }}">{{ Format::signed($advice['change'], 2) }} kg/wk</span>
@@ -111,7 +132,7 @@
     {{-- Weight trend --}}
     <section class="card card-pad">
         <div class="mb-3 flex items-center justify-between">
-            <div><p class="eyebrow">Weight trend</p><p class="text-sm text-dim">Daily · 7-day average · plan (+0.3 kg/week)</p></div>
+            <div><p class="eyebrow">Weight trend</p><p class="text-sm text-dim">Daily · 7-day average{{ $chart['target'] ? ' · plan ('.Format::signed($weeklyRate, 1).' kg/week)' : '' }}</p></div>
             <a href="{{ route('progress') }}" wire:navigate class="btn-quiet h-9 text-xs">All stats <x-icon name="chevron-right" class="size-4" /></a>
         </div>
         <div class="h-56" wire:ignore x-data x-init="
@@ -122,7 +143,7 @@
                 { label: '7-day avg', data: d.avg, borderColor: ptc('brand'), pointRadius: 0, borderWidth: 2.5, tension: .3 },
                 { label: 'Weight', data: d.weights, borderColor: 'transparent', backgroundColor: ptc('sky'), pointRadius: 3, showLine: false },
             ] }, options: { parsing: true, interaction: { mode: 'nearest', intersect: false },
-                scales: { x: { type: 'linear', ticks: { callback: lbl, maxTicksLimit: 6 }, grid: { display: false } }, y: { suggestedMin: 72, suggestedMax: 78, ticks: { callback: v => v + ' kg' } } },
+                scales: { x: { type: 'linear', ticks: { callback: lbl, maxTicksLimit: 6 }, grid: { display: false } }, y: { suggestedMin: d.min ?? undefined, suggestedMax: d.max ?? undefined, ticks: { callback: v => v + ' kg' } } },
                 plugins: { tooltip: { callbacks: { title: i => lbl(i[0].parsed.x) + ' (day ' + i[0].parsed.x + ')', label: i => i.dataset.label + ': ' + i.parsed.y + ' kg' } } } } }));
         "><canvas x-ref="c"></canvas></div>
     </section>
@@ -131,11 +152,11 @@
         {{-- Body composition vs targets --}}
         <section class="card card-pad">
             <div class="mb-4 flex items-center justify-between">
-                <div><p class="eyebrow">Body composition</p><p class="text-sm text-dim">Latest scan {{ $scan['latest']?->date->format('j M') ?? '–' }} → Day-100 targets</p></div>
+                <div><p class="eyebrow">Body composition</p><p class="text-sm text-dim">Latest scan {{ $scan['latest']?->date->format('j M') ?? '–' }} → {{ $status['has_program'] ? 'Day-'.$status['total'].' targets' : 'targets' }}</p></div>
                 <a href="{{ route('scans') }}" wire:navigate class="btn-quiet h-9 text-xs">Scans <x-icon name="chevron-right" class="size-4" /></a>
             </div>
             <div class="space-y-4">
-                @foreach (['weight', 'smm', 'ffm', 'body_fat_pct', 'phase_angle', 'ecw_tbw'] as $k)
+                @forelse (collect(['weight', 'smm', 'ffm', 'body_fat_pct', 'phase_angle', 'ecw_tbw'])->filter(fn ($k) => isset($scan['items'][$k])) as $k)
                     @php $it = $scan['items'][$k]; $range = $it['min'] && $it['max'] ? Format::kg($it['min']).'–'.Format::kg($it['max']) : ($it['max'] ? '< '.Format::kg($it['max']) : '≥ '.Format::kg($it['min'])); @endphp
                     <div>
                         <div class="mb-1.5 flex items-baseline justify-between text-sm">
@@ -148,9 +169,11 @@
                             <div class="bar"><span class="!bg-mint/60" style="width: 100%"></span></div>
                         @endif
                     </div>
-                @endforeach
+                @empty
+                    <p class="text-sm text-mute">No body-composition targets yet. Claude sets them from your first scan and your goal.</p>
+                @endforelse
             </div>
-            <p class="mt-4 text-xs text-mute">Next scan: Day {{ $nextScanDay }} ({{ $nextScanDay === 50 ? '19 Jan' : '10 Mar' }}) – morning, after the toilet, before food, drink or training.</p>
+            @if ($nextScan)<p class="mt-4 text-xs text-mute">Next scan: Day {{ $nextScan['day'] }} ({{ $nextScan['date']->format('j M') }}) – morning, after the toilet, before food, drink or training.</p>@endif
         </section>
 
         <div class="space-y-5">
@@ -163,7 +186,7 @@
                             <div class="rounded-xl bg-base p-2.5"><p class="num text-xl {{ $c }}">{{ $v }}</p><p class="text-[11px] uppercase tracking-wider text-mute">{{ $l }}</p></div>
                         @endforeach
                     </div>
-                    <p class="mt-3 text-xs text-dim">3–4 L water · 7–9 h sleep · 5 g creatine · 7–9k steps</p>
+                    <p class="mt-3 text-xs text-dim">3–4 L water · 7–9 h sleep{{ $athlete->goalEnum() === \App\Support\Goal::LeanBulk ? ' · 5 g creatine' : '' }} · {{ $athlete->goalEnum()->direction() < 0 ? '8–10k' : '7–9k' }} steps</p>
                 </section>
             @endif
 
@@ -231,7 +254,7 @@
 
     {{-- Quick links --}}
     <div class="grid grid-cols-2 gap-3 sm:grid-cols-4">
-        @foreach ([['photos', 'Progress pics', 'camera', $lastPhoto ? 'Last '.$lastPhoto->date->format('j M') : 'None yet'], ['scans', 'Body scans', 'scan', $scanCount.' '.Str::plural('scan', $scanCount)], ['strength-test', 'Strength test', 'trophy', $testDone ? 'Completed' : 'Not done'], ['exercises', 'Exercise library', 'book', 'Form & demos']] as [$r, $l, $i, $sub])
+        @foreach ([['photos', 'Progress pics', 'camera', $lastPhoto ? 'Last '.$lastPhoto->date->format('j M') : 'None yet'], ['scans', 'Body scans', 'scan', $scanCount.' '.Str::plural('scan', $scanCount)], $hasTest ? ['strength-test', 'Strength test', 'trophy', $testDone ? 'Completed' : 'Not done'] : ['physique', 'Muscle map', 'sparkles', '3D body'], ['exercises', 'Exercise library', 'book', 'Form & demos']] as [$r, $l, $i, $sub])
             <a href="{{ route($r) }}" wire:navigate class="card card-pad flex flex-col gap-3 transition hover:border-line-2">
                 <x-icon :name="$i" class="size-6 text-brand" />
                 <div><p class="text-sm font-semibold">{{ $l }}</p><p class="text-xs text-mute">{{ $sub }}</p></div>

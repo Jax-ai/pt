@@ -5,6 +5,7 @@ namespace App\Livewire;
 use App\Models\WorkoutSession;
 use App\Services\ProgramService;
 use App\Services\ProgressionService;
+use App\Services\StrengthTestService;
 use Carbon\CarbonImmutable;
 use Livewire\Attributes\Title;
 use Livewire\Component;
@@ -19,7 +20,7 @@ class Today extends Component
         $this->date = $date ? CarbonImmutable::parse($date)->toDateString() : app(ProgramService::class)->today()->toDateString();
     }
 
-    public function render(ProgramService $program, ProgressionService $progression)
+    public function render(ProgramService $program, ProgressionService $progression, StrengthTestService $tests)
     {
         $d = CarbonImmutable::parse($this->date);
         $workout = $program->workoutFor($d);
@@ -38,6 +39,9 @@ class Today extends Component
             'd' => $d,
             'isToday' => $isToday,
             'dayNumber' => $program->dayNumber($d),
+            'hasProgram' => $program->hasProgram(),
+            'totalDays' => $program->totalDays(),
+            'hasTest' => $tests->hasProtocol(),
             'workout' => $workout,
             'rows' => $rows,
             'phase' => $workout?->phase ?? $program->phaseForDate($d),

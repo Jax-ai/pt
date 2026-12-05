@@ -8,7 +8,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
 
-/** Sets (or creates) the single login for this app: email, name and password. */
+/** Sets (or creates) the first login – the owner account that the static MCP token acts as: email, name and password. */
 class SetAdminLogin extends Command
 {
     protected $signature = 'pt:admin

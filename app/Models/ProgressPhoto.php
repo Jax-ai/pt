@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Casts\DateOnly;
+use App\Models\Concerns\BelongsToAthlete;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Storage;
 
@@ -12,6 +13,8 @@ use Illuminate\Support\Facades\Storage;
  */
 class ProgressPhoto extends Model
 {
+    use BelongsToAthlete;
+
     protected $guarded = [];
 
     protected function casts(): array

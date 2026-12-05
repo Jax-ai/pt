@@ -6,6 +6,7 @@ use App\Models\Exercise;
 use App\Models\SessionExercise;
 use App\Models\SetLog;
 use App\Models\StrengthTestEntry;
+use App\Support\CurrentAthlete;
 use App\Support\Format;
 use App\Support\Strength;
 use Illuminate\Support\Collection;
@@ -55,8 +56,20 @@ class ProgressionService
         }
         $reps = (int) floor(($repMin + $repMax) / 2);
         [, $rirHigh] = Strength::rirRange($rir);
+        $weight = Strength::workingWeight($e1rm * $factor, $reps, $rirHigh) ?: null;
+        $cap = $this->cap($exercise);
 
-        return Strength::workingWeight($e1rm * $factor, $reps, $rirHigh) ?: null;
+        return $weight !== null && $cap !== null ? min($weight, $cap['kg']) : $weight;
+    }
+
+    /**
+     * The current athlete's load cap for this exercise from a limitation (e.g. a wrist that can't press heavy).
+     *
+     * @return array{kg: float, joint: string}|null
+     */
+    public function cap(Exercise $exercise): ?array
+    {
+        return app(CurrentAthlete::class)->user()?->capFor($exercise);
     }
 
     /** Sets from the most recent finished session of this exercise (excluding the given session). */
@@ -97,6 +110,38 @@ class ProgressionService
         if ($exercise->isTimed()) {
             return ['weight' => null, 'reason' => '', 'kind' => 'none'];
         }
+
+        return $this->applyCap($exercise, $this->progress($exercise, $repMin, $repMax, $rir, $planWeight, $excludeSessionId, $deload));
+    }
+
+    /**
+     * A limitation's cap always wins over progression and over a planned weight.
+     *
+     * @param  array{weight: float|null, reason: string, kind: string}  $suggestion
+     * @return array{weight: float|null, reason: string, kind: string}
+     */
+    private function applyCap(Exercise $exercise, array $suggestion): array
+    {
+        $cap = $this->cap($exercise);
+        if (! $cap) {
+            return $suggestion;
+        }
+        $limit = 'max '.Format::kg($cap['kg']).' kg for your '.strtolower($cap['joint']);
+        if ($suggestion['weight'] === null) {
+            return ['reason' => trim($suggestion['reason'].' ('.$limit.')')] + $suggestion;
+        }
+        if ($suggestion['weight'] > $cap['kg']) {
+            unset($suggestion['alt'], $suggestion['alt_reason']);
+
+            return ['weight' => $cap['kg'], 'reason' => 'Capped: '.$limit.'. Add reps or slow the tempo instead of weight.', 'kind' => 'cap'] + $suggestion;
+        }
+
+        return $suggestion;
+    }
+
+    /** @return array{weight: float|null, reason: string, kind: string} */
+    private function progress(Exercise $exercise, ?int $repMin, ?int $repMax, ?string $rir, ?float $planWeight, ?int $excludeSessionId, bool $deload): array
+    {
         $last = $this->lastPerformance($exercise->id, $excludeSessionId);
         if (! $last || $repMin === null) {
             if ($planWeight) {

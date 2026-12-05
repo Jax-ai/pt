@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\DailyLog;
 use App\Models\Exercise;
+use App\Models\Gym;
 use App\Models\StrengthTest;
 use App\Models\StrengthTestEntry;
 use App\Support\Strength;
@@ -18,16 +19,24 @@ class StrengthTestService
         return StrengthTest::where('status', 'active')->latest('id')->first();
     }
 
+    /** Whether the athlete's program uses a strength test (Claude sets the protocol with set_program). */
+    public function hasProtocol(): bool
+    {
+        return $this->program->athlete()->strengthTestProtocol() !== [];
+    }
+
     public function start(?int $gymId, ?float $bodyweight): StrengthTest
     {
         if ($t = $this->active()) {
             return $t;
         }
+        abort_unless($this->hasProtocol(), 409, 'There is no strength test in your program yet.');
+        $gymId = $gymId && Gym::whereKey($gymId)->exists() ? $gymId : null;
 
         return DB::transaction(function () use ($gymId, $bodyweight) {
             $today = $this->program->today()->toDateString();
             $test = StrengthTest::create(['date' => $today, 'gym_id' => $gymId, 'bodyweight' => $bodyweight, 'status' => 'active', 'started_at' => now()]);
-            foreach (config('pt.strength_test') as $i => $row) {
+            foreach ($this->program->athlete()->strengthTestProtocol() as $i => $row) {
                 $ex = Exercise::where('slug', $row['slug'])->firstOrFail();
                 [$min, $max] = ($row['amrap'] ?? false) ? [null, null] : array_map('intval', explode('-', $row['reps']));
                 $test->entries()->create([
@@ -44,7 +53,7 @@ class StrengthTestService
         });
     }
 
-    public function logAttempt(StrengthTestEntry $entry, float $weight, int $reps, float $rir, ?int $kneePain, ?string $machine, ?string $notes): array
+    public function logAttempt(StrengthTestEntry $entry, float $weight, int $reps, float $rir, ?int $pain, ?string $machine, ?string $notes): array
     {
         $attemptNo = $entry->attempts()->count() + 1;
         if ($attemptNo > 2) {
@@ -52,7 +61,7 @@ class StrengthTestService
             $entry->attempts()->where('attempt', 2)->delete();
         }
         $e1rm = $entry->is_amrap && $weight <= 0 ? null : Strength::e1rm(max($weight, 0.0001), $reps, $rir);
-        $entry->attempts()->create(['attempt' => $attemptNo, 'weight' => $weight, 'reps' => $reps, 'rir' => $rir, 'knee_pain' => $kneePain, 'e1rm' => $e1rm]);
+        $entry->attempts()->create(['attempt' => $attemptNo, 'weight' => $weight, 'reps' => $reps, 'rir' => $rir, 'pain' => $pain, 'e1rm' => $e1rm]);
 
         $best = $entry->attempts()->max('e1rm');
         $entry->update(['status' => 'done', 'best_e1rm' => $best, 'machine' => $machine ?: $entry->machine, 'notes' => $notes ?: $entry->notes]);
@@ -65,9 +74,13 @@ class StrengthTestService
             $hi = Strength::roundNearest($weight * 1.10);
             $advice = "That was too light ({$reps} reps). Rest 3–4 min, then retest at {$lo}–{$hi} kg.";
         }
-        $hackPain = $entry->exercise->slug === 'hack-squat' && $kneePain !== null && $kneePain > 3;
-        if ($hackPain) {
-            $advice = 'Knee above 3/10: stop the hack squat and note the depth where pain started. Leg press becomes your main quad lift.';
+        $athlete = $this->program->athlete();
+        $stressed = $athlete->stressedJoints($entry->exercise);
+        if ($pain !== null && $pain > $athlete->painLimit() && $stressed) {
+            $joint = strtolower($athlete->painShortLabel() ?? 'joint');
+            $advice = $entry->exercise->slug === 'hack-squat'
+                ? 'Knee above '.$athlete->painLimit().'/10: stop the hack squat and note the depth where pain started. Leg press becomes your main quad lift.'
+                : ucfirst($joint).' above '.$athlete->painLimit().'/10: stop this lift and note where the pain started. Skip it and ask Claude for a swap.';
         }
 
         $test = $entry->test;
@@ -94,6 +107,11 @@ class StrengthTestService
     public function apply(StrengthTest $test): int
     {
         $from = max(1, $this->program->dayNumber($this->program->today()));
+        if (! $this->program->hasProgram()) {
+            $test->update(['applied_at' => now()]);
+
+            return 0;
+        }
         $count = $this->program->generate($from);
         $test->update(['applied_at' => now()]);
 

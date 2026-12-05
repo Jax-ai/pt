@@ -3,11 +3,14 @@
 namespace App\Models;
 
 use App\Casts\DateOnly;
+use App\Models\Concerns\BelongsToAthlete;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class MuscleMap extends Model
 {
+    use BelongsToAthlete;
+
     public const SOURCES = ['claude' => 'Claude', 'app' => 'AI photo analysis', 'manual' => 'Your rating'];
 
     protected $guarded = [];

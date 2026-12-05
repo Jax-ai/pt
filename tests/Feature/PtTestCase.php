@@ -20,6 +20,16 @@ abstract class PtTestCase extends TestCase
         parent::setUp();
         Carbon::setTestNow(Carbon::parse('2026-12-01 07:00', 'Africa/Johannesburg'));
         $this->user = User::first();
+        // Athlete data is scoped to the signed-in user, so tests work as the seeded athlete unless they switch.
+        $this->actingAs($this->user);
+    }
+
+    /** Continue as a guest (setUp signs in as the seeded athlete). */
+    protected function signOut(): static
+    {
+        $this->app['auth']->forgetGuards();
+
+        return $this;
     }
 
     protected function tearDown(): void

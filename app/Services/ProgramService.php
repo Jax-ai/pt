@@ -3,22 +3,56 @@
 namespace App\Services;
 
 use App\Models\Exercise;
+use App\Models\NutritionTarget;
 use App\Models\Phase;
 use App\Models\PlannedWorkout;
+use App\Models\User;
 use App\Models\WorkoutTemplate;
+use App\Support\CurrentAthlete;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 /**
- * Turns the 7-day split + phase rules into a concrete planned workout for each of the 100 days.
- * Days that Claude or the user changed (is_custom) are never overwritten by regeneration.
+ * Turns the current athlete's 7-day split + phase rules into a concrete planned workout for each day of their program.
+ * Days that Claude or the athlete changed (is_custom) are never overwritten by regeneration.
  */
 class ProgramService
 {
+    /** How each phase's set_mode adjusts the split's "as listed" sets. */
+    public const SET_MODES = [
+        'minus_one' => '1 fewer set than listed',
+        'half' => 'half the sets, weights −10%, RIR 4 (deload)',
+        'as_listed' => 'sets as listed; last isolation set to failure',
+        'plus_iso' => '+1 set on exercises marked extra_set_in_intensification; first compound 4–6 reps; drop set or myo-reps on the last isolation set',
+        'peak' => 'half the sets at the same heavy weights, RIR 2; the last 4 days of the program become: 2 × full-body pump, rest + walk, scan + pump',
+    ];
+
+    /** Kinds of split day: lifting, a lighter pump day, recovery (easy cardio + mobility), a cardio day, or rest. */
+    public const DAY_TYPES = ['lift', 'pump', 'recovery', 'cardio', 'rest'];
+
+    public function athlete(): User
+    {
+        return app(CurrentAthlete::class)->require();
+    }
+
+    public function hasProgram(): bool
+    {
+        return $this->athlete()->hasProgram();
+    }
+
+    /** Day 1. Without a program yet, today (so day numbers stay sensible). */
     public function start(): CarbonImmutable
     {
-        return CarbonImmutable::parse(config('pt.program_start'));
+        $start = $this->athlete()->program_start;
+
+        return $start ? CarbonImmutable::parse($start->toDateString()) : $this->today();
+    }
+
+    public function totalDays(): int
+    {
+        return (int) $this->athlete()->program_days;
     }
 
     public function today(): CarbonImmutable
@@ -36,6 +70,11 @@ class ProgramService
     public function dateForDay(int $day): CarbonImmutable
     {
         return $this->start()->addDays($day - 1);
+    }
+
+    public function endDate(): CarbonImmutable
+    {
+        return $this->dateForDay(max(1, $this->totalDays()));
     }
 
     public function cycleDay(int $dayNumber): int
@@ -63,11 +102,18 @@ class ProgramService
     public function status(): array
     {
         $today = $this->today();
+        $total = $this->totalDays();
+        if (! $this->hasProgram()) {
+            return [
+                'has_program' => false, 'day' => 0, 'total' => 0, 'started' => false, 'finished' => false, 'progress' => 0, 'days_to_start' => 0,
+                'days_left' => 0, 'phase' => null, 'next_phase' => null, 'start_date' => null, 'end_date' => null, 'week' => 0,
+            ];
+        }
         $day = $this->dayNumber($today);
-        $total = config('pt.program_days');
         $phase = $this->phaseForDay(max(1, min($day, $total)));
 
         return [
+            'has_program' => true,
             'day' => $day,
             'total' => $total,
             'started' => $day >= 1,
@@ -77,7 +123,8 @@ class ProgramService
             'days_left' => max(0, $total - max($day, 0)),
             'phase' => $day >= 1 && $day <= $total ? $phase : null,
             'next_phase' => $phase ? Phase::where('start_day', '>', $phase->end_day)->orderBy('start_day')->first() : Phase::orderBy('start_day')->first(),
-            'end_date' => $this->dateForDay($total),
+            'start_date' => $this->start(),
+            'end_date' => $this->endDate(),
             'week' => $day >= 1 ? intdiv($day - 1, 7) + 1 : 0,
         ];
     }
@@ -85,7 +132,10 @@ class ProgramService
     /** Generate (or regenerate) planned workouts for a day range. Custom days are kept unless $force. */
     public function generate(int $fromDay = 1, ?int $toDay = null, bool $force = false): int
     {
-        $toDay ??= config('pt.program_days');
+        if (! $this->hasProgram()) {
+            return 0;
+        }
+        $toDay = min($toDay ?? $this->totalDays(), $this->totalDays());
         $count = 0;
 
         DB::transaction(function () use ($fromDay, $toDay, $force, &$count) {
@@ -111,6 +161,7 @@ class ProgramService
     {
         $date = $this->dateForDay($day);
         $cycle = $this->cycleDay($day);
+        $total = $this->totalDays();
         $phase = $this->phaseForDay($day);
         $template = WorkoutTemplate::with('exercises.exercise')->where('cycle_day', $cycle)->first();
         $mode = $phase?->set_mode ?? 'as_listed';
@@ -125,24 +176,24 @@ class ProgramService
         $rir = $phase?->rir ?? '2';
         $weightFactor = $phase?->is_deload ? 0.9 : 1.0;
 
-        // Special days first.
-        if ($mode === 'peak' && $day >= 97 && $day <= 98) {
+        // Special days first. Peak week's last four days count back from the end of the program.
+        if ($mode === 'peak' && $day >= $total - 3 && $day <= $total - 2) {
             $attrs = array_merge($attrs, ['title' => 'Light full-body pump', 'type' => 'pump', 'focus' => 'One exercise per muscle, 2 × 12–15', 'duration' => '40 min',
                 'notes' => '+100 g carbs today (extra rice and oats). Salt and water unchanged.']);
             foreach (config('pt.peak_pump') as $slug) {
                 $rows[] = ['slug' => $slug, 'sets' => 2, 'rep_min' => 12, 'rep_max' => 15, 'target_rir' => '2-3'];
             }
-        } elseif ($mode === 'peak' && $day === 99) {
+        } elseif ($mode === 'peak' && $day === $total - 1) {
             $attrs = array_merge($attrs, ['title' => 'Rest + 30 min walk', 'type' => 'rest', 'focus' => 'Normal intake; sleep 8+ hours', 'duration' => '30 min', 'notes' => '+100 g carbs. Sleep 8+ hours.']);
             $rows[] = ['slug' => 'walk', 'sets' => 1, 'minutes_min' => 30, 'minutes_max' => 30];
-        } elseif ($mode === 'peak' && $day === 100) {
-            $attrs = array_merge($attrs, ['title' => 'Day 100: scan + photo pump', 'type' => 'scan', 'focus' => 'Body scan first thing, then a 20-min pump before photos', 'duration' => '20 min',
+        } elseif ($mode === 'peak' && $day === $total) {
+            $attrs = array_merge($attrs, ['title' => 'Day '.$total.': scan + photo pump', 'type' => 'scan', 'focus' => 'Body scan first thing, then a 20-min pump before photos', 'duration' => '20 min',
                 'notes' => 'Scan in the morning after the toilet, before eating, drinking or training. Meal 1 with carbs after the scan.']);
             $rows[] = ['slug' => 'push-up', 'sets' => 3, 'rep_min' => 15, 'rep_max' => 20, 'target_rir' => '2'];
             $rows[] = ['slug' => 'band-pull-apart', 'sets' => 3, 'rep_min' => 20, 'rep_max' => 25, 'target_rir' => '2'];
             $rows[] = ['slug' => 'band-lateral-raise', 'sets' => 2, 'rep_min' => 20, 'rep_max' => 25, 'target_rir' => '2'];
-        } elseif ($cycle === 7 && in_array($phase?->key, ['foundation', 'deload_1'], true)) {
-            $attrs = array_merge($attrs, ['title' => 'Recovery (bike + mobility)', 'type' => 'recovery', 'focus' => 'Second recovery day in Phase 1', 'duration' => '45 min']);
+        } elseif (in_array($cycle, $phase?->recovery_cycle_days ?? [], true)) {
+            $attrs = array_merge($attrs, ['title' => 'Recovery (bike + mobility)', 'type' => 'recovery', 'focus' => 'Extra recovery day in '.$phase->name, 'duration' => '45 min']);
             foreach (config('pt.recovery_day_7') as $r) {
                 [$a, $b] = array_map('intval', explode('-', $r['minutes']));
                 $rows[] = ['slug' => $r['slug'], 'sets' => 1, 'minutes_min' => $a, 'minutes_max' => $b, 'note' => $r['note'] ?? null];
@@ -225,12 +276,13 @@ class ProgramService
     public function setCustomWorkout(string $date, array $attrs, array $exercises, string $source = 'claude'): PlannedWorkout
     {
         $day = $this->dayNumber($date);
-        $phase = $day >= 1 && $day <= config('pt.program_days') ? $this->phaseForDay($day) : null;
+        $inProgram = $this->hasProgram() && $day >= 1 && $day <= $this->totalDays();
+        $phase = $inProgram ? $this->phaseForDay($day) : null;
         $workout = PlannedWorkout::firstOrNew(['date' => CarbonImmutable::parse($date)->toDateString()]);
 
-        return DB::transaction(function () use ($workout, $attrs, $exercises, $source, $day, $phase) {
+        return DB::transaction(function () use ($workout, $attrs, $exercises, $source, $day, $phase, $inProgram) {
             $workout->fill([
-                'day_number' => $day >= 1 ? $day : null, 'cycle_day' => $day >= 1 ? $this->cycleDay($day) : null, 'phase_id' => $phase?->id,
+                'day_number' => $inProgram ? $day : null, 'cycle_day' => $inProgram ? $this->cycleDay($day) : null, 'phase_id' => $phase?->id,
                 'title' => $attrs['title'] ?? $workout->title ?? 'Custom workout', 'type' => $attrs['type'] ?? 'custom',
                 'focus' => $attrs['focus'] ?? null, 'duration' => $attrs['duration'] ?? null, 'notes' => $attrs['notes'] ?? null,
                 'gym_id' => $attrs['gym_id'] ?? null, 'source' => $source, 'is_custom' => true,
@@ -251,6 +303,207 @@ class ProgramService
 
             return $workout->fresh(['exercises.exercise']);
         });
+    }
+
+    /**
+     * Define (or redefine) the athlete's whole program: start date and length, phases, the 7-day split and optionally
+     * the strength-test protocol. Nutrition targets follow the phases. Every untrained, non-custom day is rebuilt;
+     * trained and custom days are kept, and untrained program days outside the new date range are removed.
+     *
+     * @param  array{start: string, days: int, phases: list<array<string, mixed>>, split: list<array<string, mixed>>, strength_test?: ?list<array<string, mixed>>}  $program
+     * @return array{start: string, end: string, days: int, phases: int, split_days: int, planned_days: int, removed_days: int}
+     */
+    public function define(array $program): array
+    {
+        $athlete = $this->athlete();
+        $start = CarbonImmutable::parse($program['start'])->startOfDay();
+        $days = (int) $program['days'];
+        $phases = array_map(fn (array $p) => $this->normalisePhase($p), $program['phases']);
+        $split = array_map(fn (array $t) => $this->normaliseTemplate($t), $program['split']);
+        $this->validateProgram($days, $phases, $split);
+
+        return DB::transaction(function () use ($athlete, $start, $days, $phases, $split, $program) {
+            $athlete->forceFill(['program_start' => $start->toDateString(), 'program_days' => $days]);
+            if (array_key_exists('strength_test', $program) && $program['strength_test'] !== null) {
+                $athlete->strength_test = array_values(array_map(fn (array $row) => $this->normaliseTestLift($row), $program['strength_test']));
+            }
+            $athlete->save();
+
+            $keys = array_column($phases, 'key');
+            Phase::whereNotIn('key', $keys)->delete();
+            foreach ($phases as $p) {
+                Phase::updateOrCreate(['key' => $p['key']], $p + [
+                    'start_date' => $start->addDays($p['start_day'] - 1)->toDateString(),
+                    'end_date' => $start->addDays($p['end_day'] - 1)->toDateString(),
+                ]);
+            }
+
+            WorkoutTemplate::whereNotIn('cycle_day', array_column($split, 'cycle_day'))->get()->each->delete();
+            foreach ($split as $t) {
+                $template = WorkoutTemplate::updateOrCreate(['cycle_day' => $t['cycle_day']], [
+                    'weekday' => $start->addDays($t['cycle_day'] - 1)->format('D'), 'name' => $t['name'], 'type' => $t['type'],
+                    'focus' => $t['focus'], 'duration' => $t['duration'], 'notes' => $t['notes'],
+                ]);
+                $this->fillTemplate($template, $t['exercises']);
+            }
+
+            // Nutrition follows the phases (targets Claude set by hand from a later date stay in force from then on).
+            NutritionTarget::where('source', 'program')->delete();
+            $previous = null;
+            foreach (Phase::orderBy('start_day')->get() as $phase) {
+                if ($phase->calories === null || ($previous && $previous->calories === $phase->calories && $previous->carbs === $phase->carbs)) {
+                    continue;
+                }
+                NutritionTarget::create([
+                    'effective_from' => $phase->start_date, 'calories' => $phase->calories, 'protein_min' => $phase->protein_min, 'protein_max' => $phase->protein_max,
+                    'carbs' => $phase->carbs, 'fat_min' => $phase->fat_min, 'fat_max' => $phase->fat_max, 'reason' => 'Program: '.$phase->name, 'source' => 'program',
+                ]);
+                $previous = $phase;
+            }
+
+            // Untrained program days outside the new range go; kept days get their new day number and phase.
+            $removed = 0;
+            foreach (PlannedWorkout::where('source', 'program')->where('is_custom', false)->get() as $planned) {
+                $day = $this->dayNumber($planned->date);
+                if (($day < 1 || $day > $days) && ! $planned->sessions()->exists()) {
+                    $planned->delete();
+                    $removed++;
+                }
+            }
+            foreach (PlannedWorkout::get() as $planned) {
+                $day = $this->dayNumber($planned->date);
+                $inRange = $day >= 1 && $day <= $days;
+                $planned->update(['day_number' => $inRange ? $day : null, 'cycle_day' => $inRange ? $this->cycleDay($day) : null, 'phase_id' => $inRange ? $this->phaseForDay($day)?->id : null]);
+            }
+
+            return [
+                'start' => $start->toDateString(), 'end' => $start->addDays($days - 1)->toDateString(), 'days' => $days,
+                'phases' => count($phases), 'split_days' => count($split), 'planned_days' => $this->generate(1), 'removed_days' => $removed,
+            ];
+        });
+    }
+
+    /**
+     * Replace a split day's exercises.
+     *
+     * @param  list<array<string, mixed>>  $exercises
+     */
+    public function fillTemplate(WorkoutTemplate $template, array $exercises): void
+    {
+        $template->exercises()->delete();
+        foreach (array_values($exercises) as $i => $e) {
+            $slug = $e['exercise'] ?? $e['slug'] ?? '';
+            [$repMin, $repMax] = self::parseRange(isset($e['reps']) ? (string) $e['reps'] : null, null, null);
+            [$minMin, $minMax] = self::parseRange(isset($e['minutes']) ? (string) $e['minutes'] : null, null, null);
+            $template->exercises()->create([
+                'exercise_id' => ExerciseResolver::resolve((string) $slug)->id, 'position' => $i + 1, 'sets' => (int) ($e['sets'] ?? 3),
+                'rep_min' => $repMin, 'rep_max' => $repMax, 'seconds' => isset($e['seconds']) ? (int) $e['seconds'] : null,
+                'minutes_min' => $minMin, 'minutes_max' => $minMax, 'superset' => $e['superset'] ?? null,
+                'extra_set_in_intensification' => (bool) ($e['extra_set_in_intensification'] ?? $e['extra'] ?? false), 'note' => $e['note'] ?? $e['notes'] ?? null,
+            ]);
+        }
+    }
+
+    /** @return array<string, mixed> */
+    private function normalisePhase(array $p): array
+    {
+        [$proteinMin, $proteinMax] = isset($p['protein']) ? array_pad((array) $p['protein'], 2, null) : [$p['protein_min'] ?? null, $p['protein_max'] ?? null];
+        [$fatMin, $fatMax] = isset($p['fat']) ? array_pad((array) $p['fat'], 2, null) : [$p['fat_min'] ?? null, $p['fat_max'] ?? null];
+
+        return [
+            'key' => (string) ($p['key'] ?? ''), 'name' => (string) ($p['name'] ?? ''),
+            'start_day' => (int) ($p['start_day'] ?? 0), 'end_day' => (int) ($p['end_day'] ?? 0),
+            'rir' => (string) ($p['rir'] ?? '2'), 'set_mode' => (string) ($p['set_mode'] ?? 'as_listed'),
+            'recovery_cycle_days' => array_values(array_map('intval', (array) ($p['recovery_cycle_days'] ?? []))) ?: null,
+            'is_deload' => (bool) ($p['is_deload'] ?? $p['deload'] ?? false), 'focus' => $p['focus'] ?? null, 'notes' => $p['notes'] ?? null,
+            'calories' => isset($p['calories']) ? (int) $p['calories'] : null, 'carbs' => isset($p['carbs']) ? (int) $p['carbs'] : null,
+            'protein_min' => $proteinMin !== null ? (int) $proteinMin : null, 'protein_max' => $proteinMax !== null ? (int) ($proteinMax ?: $proteinMin) : null,
+            'fat_min' => $fatMin !== null ? (int) $fatMin : null, 'fat_max' => $fatMax !== null ? (int) ($fatMax ?: $fatMin) : null,
+        ];
+    }
+
+    /** @return array{cycle_day: int, name: string, type: string, focus: ?string, duration: ?string, notes: ?string, exercises: list<array<string, mixed>>} */
+    private function normaliseTemplate(array $t): array
+    {
+        return [
+            'cycle_day' => (int) ($t['cycle_day'] ?? 0), 'name' => (string) ($t['name'] ?? ''), 'type' => (string) ($t['type'] ?? 'lift'),
+            'focus' => $t['focus'] ?? null, 'duration' => $t['duration'] ?? null, 'notes' => $t['notes'] ?? null,
+            'exercises' => array_values((array) ($t['exercises'] ?? [])),
+        ];
+    }
+
+    /** @return array{slug: string, reps: string, rest: int, amrap?: bool, note?: string} */
+    private function normaliseTestLift(array $row): array
+    {
+        $slug = ExerciseResolver::resolve((string) ($row['exercise'] ?? $row['slug'] ?? ''))->slug;
+        $amrap = (bool) ($row['amrap'] ?? false) || strtoupper((string) ($row['reps'] ?? '')) === 'AMRAP';
+
+        return array_filter([
+            'slug' => $slug, 'reps' => $amrap ? 'AMRAP' : (string) ($row['reps'] ?? '8-12'), 'rest' => (int) ($row['rest'] ?? $row['rest_seconds'] ?? 180),
+            'amrap' => $amrap ?: null, 'note' => $row['note'] ?? null,
+        ], fn ($v) => $v !== null);
+    }
+
+    private function validateProgram(int $days, array $phases, array $split): void
+    {
+        $errors = [];
+        if ($days < 7 || $days > 400) {
+            $errors[] = 'days must be between 7 and 400.';
+        }
+        $taken = [];
+        foreach ($phases as $p) {
+            if ($p['key'] === '' || $p['name'] === '') {
+                $errors[] = 'Every phase needs a key and a name.';
+            }
+            if ($p['start_day'] < 1 || $p['end_day'] < $p['start_day'] || $p['end_day'] > $days) {
+                $errors[] = "Phase {$p['key']}: start_day/end_day must be within 1–{$days}.";
+            }
+            if (! isset(self::SET_MODES[$p['set_mode']])) {
+                $errors[] = "Phase {$p['key']}: unknown set_mode '{$p['set_mode']}'. Use ".implode(', ', array_keys(self::SET_MODES)).'.';
+            }
+            $macros = array_filter([$p['protein_min'], $p['carbs'], $p['fat_min']], fn ($v) => $v !== null);
+            if (($p['calories'] !== null || $macros) && ($p['calories'] === null || count($macros) < 3)) {
+                $errors[] = "Phase {$p['key']}: give calories together with protein_min, carbs and fat_min (protein_max / fat_max are optional), or leave nutrition out.";
+            }
+            if (! preg_match('/^\d+(\.\d+)?(-\d+(\.\d+)?)?$/', $p['rir'])) {
+                $errors[] = "Phase {$p['key']}: rir must look like \"2\" or \"1-2\".";
+            }
+            foreach (range(max(1, $p['start_day']), max(1, min($p['end_day'], $days))) as $day) {
+                if (isset($taken[$day])) {
+                    $errors[] = "Phases {$taken[$day]} and {$p['key']} overlap on day {$day}.";
+                    break;
+                }
+                $taken[$day] = $p['key'];
+            }
+        }
+        if (count(array_unique(array_column($phases, 'key'))) !== count($phases)) {
+            $errors[] = 'Phase keys must be unique.';
+        }
+        foreach ($split as $t) {
+            if ($t['cycle_day'] < 1 || $t['cycle_day'] > 7) {
+                $errors[] = 'cycle_day must be 1–7 (day 1 is the program\'s start weekday).';
+            }
+            if ($t['name'] === '') {
+                $errors[] = "Split day {$t['cycle_day']} needs a name.";
+            }
+            if (! in_array($t['type'], self::DAY_TYPES, true)) {
+                $errors[] = "Split day {$t['cycle_day']}: type must be one of ".implode(', ', self::DAY_TYPES).'.';
+            }
+            foreach ($t['exercises'] as $e) {
+                $slug = (string) ($e['exercise'] ?? $e['slug'] ?? '');
+                try {
+                    ExerciseResolver::resolve($slug);
+                } catch (\Throwable) {
+                    $errors[] = "Split day {$t['cycle_day']}: unknown exercise '{$slug}' (see list_exercises, or add it with upsert_exercise).";
+                }
+            }
+        }
+        if (count(array_unique(array_column($split, 'cycle_day'))) !== count($split)) {
+            $errors[] = 'Each cycle_day can appear only once in the split.';
+        }
+        if ($errors) {
+            throw ValidationException::withMessages(['program' => array_values(array_unique($errors))]);
+        }
     }
 
     public static function parseRange(?string $range, ?int $min, ?int $max): array

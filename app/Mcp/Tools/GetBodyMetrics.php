@@ -12,7 +12,7 @@ use Laravel\Mcp\Response;
 use Laravel\Mcp\Server\Attributes\Description;
 use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
 
-#[Description('Daily logs (morning weight, sleep, water, steps, calories, protein, energy, soreness, knee pain), weekly average weights (program weeks run Tue–Mon), the Monday calorie rule result, tape measurements, and the nutrition-target history.')]
+#[Description('Daily logs (morning weight, sleep, water, steps, calories, protein, energy, soreness, joint pain for the athlete\'s limitations, period days), weekly average weights (program weeks start on the program\'s start weekday), the weekly calorie rule result for the athlete\'s goal, tape measurements, and the nutrition-target history.')]
 #[IsReadOnly]
 class GetBodyMetrics extends BaseTool
 {
@@ -29,7 +29,7 @@ class GetBodyMetrics extends BaseTool
         $since = $this->program()->today()->subDays((int) ($request->get('days') ?? 28))->toDateString();
 
         return $this->json([
-            'daily' => DailyLog::whereDate('date', '>=', $since)->orderBy('date')->get()->map(fn ($d) => array_filter(['date' => $d->date->toDateString()] + $d->only(['weight', 'sleep_hours', 'water_liters', 'steps', 'calories', 'protein_g', 'energy', 'soreness', 'knee_pain', 'creatine', 'notes']), fn ($v) => $v !== null)),
+            'daily' => DailyLog::whereDate('date', '>=', $since)->orderBy('date')->get()->map(fn ($d) => array_filter(['date' => $d->date->toDateString()] + $d->only(['weight', 'sleep_hours', 'water_liters', 'steps', 'calories', 'protein_g', 'energy', 'soreness', 'pain', 'period', 'creatine', 'notes']), fn ($v) => $v !== null)),
             'weekly_averages' => $stats->weeklyWeights(),
             'calorie_rule' => $stats->calorieAdvice(),
             'target_weight_today' => $stats->targetWeightOn($this->program()->today()),

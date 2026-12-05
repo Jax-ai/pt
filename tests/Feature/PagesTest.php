@@ -10,7 +10,7 @@ class PagesTest extends PtTestCase
 {
     public function test_guests_are_sent_to_login(): void
     {
-        $this->get('/')->assertRedirect('/login');
+        $this->signOut()->get('/')->assertRedirect('/login');
         $this->get('/login')->assertOk()->assertSee('Sign in');
     }
 

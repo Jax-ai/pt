@@ -11,13 +11,14 @@ use App\Models\StrengthTest;
 use App\Models\WorkoutSession;
 use App\Services\PhysiqueService;
 use App\Services\StatsService;
+use App\Services\StrengthTestService;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Laravel\Mcp\Request;
 use Laravel\Mcp\Response;
 use Laravel\Mcp\Server\Attributes\Description;
 use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
 
-#[Description('Start here. Snapshot of the athlete and the 100-day program: today\'s day/phase, today\'s and the next 6 days\' plans, weight trend and calorie advice, nutrition target, latest scan vs Day-100 targets, 3D muscle map vs target physique, recent sessions, strength board, warnings, gyms, and recent coach notes.')]
+#[Description('Start here. Snapshot of the signed-in athlete (profile: sex, age, goal, weight plan, limitations, coach brief) and their program: today\'s day/phase, today\'s and the next 6 days\' plans, weight trend and calorie advice, nutrition target, latest scan vs end-of-program targets, 3D muscle map vs target physique, recent sessions, strength board, warnings, gyms, and recent coach notes. If program is null, the athlete is new: see next_steps.')]
 #[IsReadOnly]
 class GetOverview extends BaseTool
 {
@@ -31,6 +32,7 @@ class GetOverview extends BaseTool
     protected function run(Request $request): Response
     {
         $p = $this->program();
+        $athlete = $p->athlete();
         $stats = app(StatsService::class);
         $today = $p->today();
         $status = $p->status();
@@ -44,8 +46,14 @@ class GetOverview extends BaseTool
 
         return $this->json([
             'today' => $today->toDateString(), 'weekday' => $today->format('l'),
-            'program' => ['day' => $status['day'], 'of' => $status['total'], 'week' => $status['week'], 'phase' => $status['phase']?->only(['key', 'name', 'rir', 'focus', 'notes', 'start_day', 'end_day']), 'days_left' => $status['days_left'], 'start' => $p->start()->toDateString(), 'end' => $status['end_date']->toDateString()],
-            'athlete' => config('pt.athlete'),
+            'program' => $status['has_program'] ? ['day' => $status['day'], 'of' => $status['total'], 'week' => $status['week'], 'phase' => $status['phase']?->only(['key', 'name', 'rir', 'focus', 'notes', 'start_day', 'end_day']), 'days_left' => $status['days_left'], 'start' => $status['start_date']->toDateString(), 'end' => $status['end_date']->toDateString()] : null,
+            'athlete' => $athlete->profileForCoach(),
+            'next_steps' => $status['has_program'] ? null : [
+                'This athlete has no program yet. Read get_body_scans (and get_scan_screenshots), list_progress_photos / get_progress_photos and get_gyms.',
+                'Check the profile above (sex, age, height, goal, start/target weight, limitations). Fill gaps by asking, then save them with set_athlete_profile and set_limitations.',
+                'Ask which gym(s) and how many days a week they can train, then build the program with set_program (phases, 7-day split, nutrition per phase, optional strength test).',
+                'Set the body-composition targets for the end of the program (set_athlete_profile body_targets), rate the muscle map from photos (save_muscle_map), and explain the plan in a coach note.',
+            ],
             'today_workout' => Presenter::workout($p->workoutFor($today)),
             'active_session' => ($a = WorkoutSession::active()) ? Presenter::session($a, true) : null,
             'next_7_days' => $week,
@@ -57,7 +65,7 @@ class GetOverview extends BaseTool
             'strength' => $stats->strengthBoard()->take(12)->map(fn ($r) => ['exercise' => $r['exercise']->slug, 'best_e1rm' => round($r['best_e1rm'], 1), 'top_set' => $r['top_set'], 'change_4w' => $r['change_4w']]),
             'hard_sets_last_7_days' => $stats->setsPerMuscle(7),
             'warnings' => $stats->warnings(),
-            'strength_test' => StrengthTest::orderByDesc('date')->first()?->only(['id', 'date', 'status']),
+            'strength_test' => app(StrengthTestService::class)->hasProtocol() ? (StrengthTest::orderByDesc('date')->first()?->only(['id', 'date', 'status']) ?? 'not done yet') : null,
             'gyms' => Gym::orderByDesc('last_used_at')->get(['id', 'name', 'kind'])->map(fn ($g) => $g->only(['id', 'name', 'kind'])),
             'photos' => ['last_date' => ProgressPhoto::max('date'), 'count' => ProgressPhoto::count(), 'unsorted' => ProgressPhoto::whereNull('pose')->count(), 'last_analysis' => PhotoAnalysis::max('date')],
             'scans' => BodyScan::count(),

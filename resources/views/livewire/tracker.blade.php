@@ -1,7 +1,10 @@
 @php
     use App\Support\Format;
+    use App\Support\Joints;
     use App\Support\Supersets;
+    use App\Support\SwapReasons;
     $blocks = Supersets::blocks($session->exercises);
+    $painLabel = $athlete->painLabel();
 @endphp
 <div class="space-y-4"
      x-data="{ wake: localStorage.getItem('pt.wake') === '1', finishing: false, sheet: null, sheetSe: null, reason: null, notes: '',
@@ -84,7 +87,7 @@
                     @if ($sg['weight'])
                         <div class="flex items-center justify-between gap-2"><span class="text-dim">Suggested</span><span class="num text-lg">{{ Format::kg($sg['weight']) }} <span class="text-xs text-mute">{{ $ex->loadLabel() }}</span></span></div>
                     @endif
-                    <p class="text-xs {{ ['up' => 'text-mint', 'down' => 'text-rose', 'deload' => 'text-sky'][$sg['kind']] ?? 'text-mute' }}">{{ $sg['reason'] }}</p>
+                    <p class="text-xs {{ ['up' => 'text-mint', 'down' => 'text-rose', 'deload' => 'text-sky', 'cap' => 'text-amber'][$sg['kind']] ?? 'text-mute' }}">{{ $sg['reason'] }}</p>
                     @if (isset($sg['alt']))<p class="text-xs text-mute">Progression rule says {{ Format::kg($sg['alt']) }} kg: {{ $sg['alt_reason'] }}</p>@endif
                     @if ($last)<p class="text-xs text-mute">Last ({{ $last['date']->format('j M') }}): <span class="text-dim">{{ $last['text'] }}</span></p>@endif
                 </div>
@@ -96,7 +99,14 @@
                 </div>
             @endif
             @if ($current->plan_notes)<p class="mx-4 mb-3 text-xs text-dim">{{ $current->plan_notes }}</p>@endif
-            @if ($ex->knee_sensitive)<p class="mx-4 mb-3 text-xs text-amber">Knee rule: up to 3/10 is OK if gone by tomorrow. More than that → swap it this week.</p>@endif
+            @php
+                $stressed = $athlete->stressedJoints($ex);
+                $jointNames = collect($stressed)->keys()->map(fn ($j) => Joints::label($j))->implode(' / ');
+                $painLimit = $stressed ? min(array_map(fn ($j) => $athlete->painLimit($j), array_keys($stressed))) : null;
+                $avoidedFor = $athlete->avoidsExercise($ex);
+            @endphp
+            @if ($avoidedFor)<p class="mx-4 mb-3 text-xs text-rose">Not for your {{ strtolower($avoidedFor) }} right now – swap it.</p>@endif
+            @if ($stressed)<p class="mx-4 mb-3 text-xs text-amber">{{ $jointNames }} rule: up to {{ $painLimit }}/10 is OK if gone by tomorrow. More than that → swap it this week.</p>@endif
 
             {{-- Sets --}}
             <div class="border-t border-line">
@@ -198,11 +208,11 @@
                 @endfor
             </div>
 
-            @if ($ex->knee_sensitive)
-                <div class="border-t border-line px-4 py-3" x-data="{ k: {{ (int) $current->knee_pain }} }">
-                    <div class="mb-1 flex justify-between text-xs"><span class="text-dim">Knee pain</span><span class="num text-base" :class="k > 3 ? 'text-rose' : 'text-fg'" x-text="k + '/10'"></span></div>
-                    <input type="range" min="0" max="10" x-model.number="k" x-on:change="$wire.saveKnee({{ $current->id }}, k)" class="w-full accent-brand">
-                    <p x-show="k > 3" class="mt-1 text-xs text-rose">Above 3/10 – stop and swap this exercise for the week.</p>
+            @if ($stressed)
+                <div class="border-t border-line px-4 py-3" x-data="{ k: {{ (int) $current->pain }}, limit: {{ $painLimit }} }">
+                    <div class="mb-1 flex justify-between text-xs"><span class="text-dim">{{ $jointNames }} pain</span><span class="num text-base" :class="k > limit ? 'text-rose' : 'text-fg'" x-text="k + '/10'"></span></div>
+                    <input type="range" min="0" max="10" x-model.number="k" x-on:change="$wire.savePain({{ $current->id }}, k)" class="w-full accent-brand">
+                    <p x-show="k > limit" class="mt-1 text-xs text-rose">Above {{ $painLimit }}/10 – stop and swap this exercise for the week.</p>
                 </div>
             @endif
 
@@ -240,7 +250,7 @@
                             <p class="flex items-center gap-1.5 text-sm font-medium"><x-superset-label :block="$block" :exercise="$se" /><span class="truncate">{{ $se->exercise->name }}</span></p>
                             <p class="text-xs text-mute">
                                 @if ($se->status === 'done')<span class="text-brand">Done</span> · {{ $doneSets }} sets
-                                @elseif ($se->status === 'skipped')Skipped{{ $se->skip_reason ? ' · '.(config('pt.replacement_reasons')[$se->skip_reason] ?? $se->skip_reason) : '' }}
+                                @elseif ($se->status === 'skipped')Skipped{{ $se->skip_reason ? ' · '.SwapReasons::label($se->skip_reason) : '' }}
                                 @else {{ $doneSets }}/{{ $se->target_sets }} sets · {{ $se->prescription() }}@endif
                             </p>
                         </div>
@@ -367,7 +377,7 @@
 
     {{-- Finish sheet --}}
     <template x-teleport="body">
-        <div x-show="finishing" x-cloak class="fixed inset-0 z-[60] flex items-end justify-center sm:items-center" x-data="{ rating: null, energy: null, knee: 0, n: '' }">
+        <div x-show="finishing" x-cloak class="fixed inset-0 z-[60] flex items-end justify-center sm:items-center" x-data="{ rating: null, energy: null, pain: {{ $painLabel ? 0 : 'null' }}, limit: {{ $athlete->painLimit() }}, n: '' }">
             <div class="absolute inset-0 bg-black/70 backdrop-blur-sm" x-on:click="finishing = false"></div>
             <div class="safe-bottom relative w-full max-w-xl rounded-t-3xl border border-line bg-card p-5 sm:rounded-3xl">
                 <h3 class="text-lg font-semibold">Finish workout</h3>
@@ -384,10 +394,12 @@
                         <button type="button" x-on:click="energy = v" class="h-11 rounded-xl border num text-lg" :class="energy === v ? 'border-brand bg-brand/10 text-brand' : 'border-line bg-base text-dim'" x-text="v"></button>
                     </template>
                 </div>
-                <div class="mt-4"><div class="flex justify-between"><span class="label">Knee pain (worst today)</span><span class="num text-base" :class="knee > 3 ? 'text-rose' : ''" x-text="knee + '/10'"></span></div>
-                    <input type="range" min="0" max="10" x-model.number="knee" class="w-full accent-brand"></div>
+                @if ($painLabel)
+                    <div class="mt-4"><div class="flex justify-between"><span class="label">{{ $painLabel }} (worst today)</span><span class="num text-base" :class="pain > limit ? 'text-rose' : ''" x-text="pain + '/10'"></span></div>
+                        <input type="range" min="0" max="10" x-model.number="pain" class="w-full accent-brand"></div>
+                @endif
                 <textarea x-model="n" rows="3" placeholder="Anything Claude should know? Sleep, pumps, busy gym, PR feelings…" class="field mt-4 text-sm"></textarea>
-                <button type="button" class="btn-primary btn-lg mt-4 w-full" x-on:click="ptQueue.flush().then((ok) => ok ? $wire.finish(rating, energy, knee, n) : $dispatch('toast', { message: 'Some sets are still on this phone – connect to the internet to save the workout.', kind: 'error' }))">Save workout</button>
+                <button type="button" class="btn-primary btn-lg mt-4 w-full" x-on:click="ptQueue.flush().then((ok) => ok ? $wire.finish(rating, energy, pain, n) : $dispatch('toast', { message: 'Some sets are still on this phone – connect to the internet to save the workout.', kind: 'error' }))">Save workout</button>
             </div>
         </div>
     </template>

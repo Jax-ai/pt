@@ -15,11 +15,9 @@
                     <div class="flex flex-wrap gap-2">
                         <span class="chip capitalize">{{ $exercise->mechanic }}</span>
                         @foreach ($exercise->secondary_muscles ?? [] as $m)<span class="chip capitalize">{{ $m }}</span>@endforeach
-                        @if ($exercise->knee_sensitive)<span class="chip-amber">Knee-sensitive</span>@endif
+                        <x-joint-chips :exercise="$exercise" />
                     </div>
-                    @if ($exercise->knee_notes)
-                        <div class="flex gap-3 rounded-xl border border-amber/30 bg-amber/10 p-3 text-sm text-amber"><x-icon name="alert" class="mt-0.5 size-4 shrink-0" />{{ $exercise->knee_notes }}</div>
-                    @endif
+                    <x-joint-notes :exercise="$exercise" />
                     @if ($exercise->cues)
                         <div><p class="eyebrow mb-2">Key cues</p>
                             <div class="flex flex-wrap gap-2">@foreach ($exercise->cues as $c)<span class="chip-brand">{{ $c }}</span>@endforeach</div></div>

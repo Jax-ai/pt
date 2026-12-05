@@ -72,12 +72,12 @@
                 @endforeach
             </div>
             <div>
-                <p class="label">Day-100 targets</p>
+                <p class="label">{{ $athlete->hasProgram() ? 'Day-'.$athlete->program_days.' targets' : 'Targets' }}</p>
                 <div class="grid grid-cols-2 gap-2 sm:grid-cols-4">
                     @foreach ($analysis['targets'] as $t)
                         <div class="rounded-xl border p-3 {{ $t['status'] === 'hit' ? 'border-mint/30 bg-mint/5' : 'border-line bg-base' }}">
                             <p class="text-[11px] uppercase tracking-wider text-mute">{{ $t['label'] }}</p>
-                            <p class="num text-xl">{{ Format::kg($t['value']) }}</p><p class="text-xs text-mute">target {{ Format::kg($t['min']) }}–{{ Format::kg($t['max']) }}</p>
+                            <p class="num text-xl">{{ Format::kg($t['value']) }}</p><p class="text-xs text-mute">target {{ $t['min'] !== null && $t['max'] !== null ? Format::kg($t['min']).'–'.Format::kg($t['max']) : ($t['min'] !== null ? '≥ '.Format::kg($t['min']) : '≤ '.Format::kg($t['max'])) }}</p>
                         </div>
                     @endforeach
                 </div>
@@ -116,5 +116,8 @@
         </section>
     @endif
 
-    <p class="text-center text-xs text-mute">Scan on Day 50 (19 Jan) and Day 100 (10 Mar) under the same conditions as 14 Nov: morning, after the toilet, before eating, drinking or training. Creatine raises body-water readings – that's expected, not fat.</p>
+    <p class="text-center text-xs text-mute">
+        {{ $rescans ? 'Scan on '.collect($rescans)->map(fn ($r) => 'Day '.$r['day'].' ('.$r['date']->format('j M').')')->implode(' and ').' under' : 'Scan' }} the same conditions{{ $firstScan ? ' as '.$firstScan->date->format('j M') : '' }}: morning, after the toilet, before eating, drinking or training.
+        Creatine{{ $athlete->isFemale() ? ' and the days around a period' : '' }} can raise body-water readings – that's expected, not fat.
+    </p>
 </div>

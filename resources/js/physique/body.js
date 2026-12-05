@@ -8,7 +8,9 @@
  *    grow a muscle outward by its group's level without rebuilding geometry.
  *
  * Units are metres; y is up, +z is the front of the body, the figure is mirrored left/right (pads are written for x > 0).
- * Proportions are a 178 cm man in a relaxed A-pose.
+ * Proportions are a 178 cm man in a relaxed A-pose. A female body is the same figure with each horizontal slice
+ * rescaled by height (narrower shoulders, chest and waist; wider hips and upper thighs): the field is sampled through
+ * the inverse of that warp and the pads are warped forward, so muscles still sit on the surface.
  */
 import { BufferGeometry, CatmullRomCurve3, Float32BufferAttribute, Vector3 } from 'three';
 import { MUSCLE_PADS } from './anatomy.js';
@@ -62,6 +64,24 @@ function sdBody(x, y, z) {
     return d;
 }
 
+/* ── Female proportions: x-scale by height ─────────────────────────────── */
+
+/** [height, width factor] knots, smoothly interpolated: shoulders and waist narrower, hips and upper thighs wider. */
+const FEMALE_WIDTH = [[0, 0.97], [0.5, 0.98], [0.76, 1.05], [0.93, 1.1], [1.08, 0.85], [1.3, 0.86], [1.44, 0.83], [1.56, 0.93], [1.8, 0.93]];
+
+function widthFactor(knots, y) {
+    if (!knots) return 1;
+    if (y <= knots[0][0]) return knots[0][1];
+    for (let i = 0; i < knots.length - 1; i++) {
+        const [y0, a] = knots[i], [y1, b] = knots[i + 1];
+        if (y <= y1) {
+            const t = (y - y0) / (y1 - y0);
+            return a + (b - a) * t * t * (3 - 2 * t);
+        }
+    }
+    return knots[knots.length - 1][1];
+}
+
 /* ── Field on a grid (trilinear lookups for fast projection) ────────────── */
 
 const H = 0.0085;
@@ -69,7 +89,7 @@ const MIN = [-0.4, -0.01, -0.165];
 const MAX = [0.4, 1.78, 0.2];
 
 class Field {
-    constructor() {
+    constructor(widths = null) {
         this.nx = Math.ceil((MAX[0] - MIN[0]) / H) + 1;
         this.ny = Math.ceil((MAX[1] - MIN[1]) / H) + 1;
         this.nz = Math.ceil((MAX[2] - MIN[2]) / H) + 1;
@@ -81,7 +101,8 @@ class Field {
                 for (let k = 0; k < this.nz; k++) {
                     const idx = this.idx(i, j, k);
                     // Mirror the half we've already computed (the grid is symmetric around x = 0).
-                    this.v[idx] = i >= half && mirror < half ? this.v[this.idx(mirror, j, k)] : sdBody(MIN[0] + i * H, MIN[1] + j * H, MIN[2] + k * H);
+                    const y = MIN[1] + j * H;
+                    this.v[idx] = i >= half && mirror < half ? this.v[this.idx(mirror, j, k)] : sdBody((MIN[0] + i * H) / widthFactor(widths, y), y, MIN[2] + k * H);
                 }
             }
         }
@@ -222,9 +243,10 @@ function tendonAt(ranges, s) {
  * Build one pad into the group buffers. side = 1 or -1 (mirror).
  * Spec: { pts: [[x,y,z]…], w: [widths…], t: [thickness…], tendon?: [[s0,s1]], dips?: [[s, depth]], ns?, nu?, fiber?: 'along'|'across' }
  */
-function buildPad(field, spec, side, buf) {
+function buildPad(field, spec, side, buf, widths = null) {
     const ns = spec.ns || 26, nu = spec.nu || 15;
-    const curve = new CatmullRomCurve3(spec.pts.map(([x, y, z]) => new Vector3(x * side, y, z)), false, 'centripetal');
+    const curve = new CatmullRomCurve3(spec.pts.map(([x, y, z]) => new Vector3(x * side * widthFactor(widths, y), y, z)), false, 'centripetal');
+    const padWidth = WIDTH * (widths ? spec.pts.reduce((sum, [, y]) => sum + widthFactor(widths, y), 0) / spec.pts.length : 1);
     const centre = [], nrm = [];
     for (let i = 0; i < ns; i++) {
         const n = new Vector3();
@@ -239,7 +261,7 @@ function buildPad(field, spec, side, buf) {
         if (i > 0) arc += centre[i].distanceTo(centre[i - 1]);
         tangent.subVectors(centre[Math.min(i + 1, ns - 1)], centre[Math.max(i - 1, 0)]).normalize();
         across.crossVectors(nrm[i], tangent).normalize();
-        const w = profile(spec.w, s) * WIDTH, t = profile(spec.t, s) * THICK, tendon = tendonAt(spec.tendon, s);
+        const w = profile(spec.w, s) * padWidth, t = profile(spec.t, s) * THICK, tendon = tendonAt(spec.tendon, s);
         let dip = 1;
         for (const [ds, depth] of spec.dips || []) dip *= 1 - depth * Math.exp(-(((s - ds) / 0.035) ** 2));
         for (let j = 0; j < nu; j++) {
@@ -283,16 +305,18 @@ function toGeometry(buf) {
 }
 
 /**
+ * @param {'male'|'female'} sex
  * @returns {{ deep: BufferGeometry, groups: Record<string, BufferGeometry> }}
  */
-export function buildBody() {
-    const field = new Field();
+export function buildBody(sex = 'male') {
+    const widths = sex === 'female' ? FEMALE_WIDTH : null;
+    const field = new Field(widths);
     const deep = surfaceNets(field);
     deep.computeBoundingSphere();
     const bufs = {};
     for (const spec of MUSCLE_PADS) {
         const buf = bufs[spec.g] ??= { pos: [], anchor: [], spread: [], tendon: [], uv: [], index: [] };
-        for (const side of spec.center ? [1] : [1, -1]) buildPad(field, spec, side, buf);
+        for (const side of spec.center ? [1] : [1, -1]) buildPad(field, spec, side, buf, widths);
     }
     const groups = {};
     for (const [key, buf] of Object.entries(bufs)) groups[key] = toGeometry(buf);

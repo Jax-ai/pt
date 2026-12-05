@@ -6,6 +6,7 @@ use App\Models\BodyScan;
 use App\Models\Exercise;
 use App\Models\MuscleMap;
 use App\Models\User;
+use App\Support\CurrentAthlete;
 use App\Support\Physique;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Collection;
@@ -34,14 +35,16 @@ class PhysiqueService
             return $this->present($map);
         }
 
+        $athlete = $this->athlete();
         $scan = BodyScan::whereNotNull('ffm')->orderByDesc('date')->first();
-        $ffmi = $scan?->ffmi() ?? round(config('pt.targets.ffm.now') / (config('pt.athlete.height_cm') / 100) ** 2, 1);
-        $level = Physique::levelFromFfmi($ffmi);
+        $baselineFfm = $athlete->bodyTargets()['ffm']['now'] ?? null;
+        $ffmi = $scan?->ffmi() ?? ($baselineFfm && $athlete->height_cm ? round($baselineFfm / ($athlete->height_cm / 100) ** 2, 1) : null);
+        $level = $ffmi !== null ? Physique::levelFromFfmi($ffmi, $athlete->sex) : 3.0;
 
         return [
             'id' => null, 'levels' => array_fill_keys(array_keys(Physique::MUSCLES), $level), 'notes' => [], 'rated' => [],
             'date' => $scan?->date->toDateString(), 'source' => 'estimate',
-            'source_label' => "Estimate from FFMI {$ffmi}".($scan ? ' (scan '.$scan->date->format('j M').')' : ''),
+            'source_label' => $ffmi !== null ? "Estimate from FFMI {$ffmi}".($scan ? ' (scan '.$scan->date->format('j M').')' : '') : 'Placeholder until your muscles are rated from photos',
             'summary' => null, 'estimated' => true,
         ];
     }
@@ -56,19 +59,31 @@ class PhysiqueService
         ];
     }
 
+    private function athlete(): User
+    {
+        return app(CurrentAthlete::class)->require();
+    }
+
+    /** @return array<string, array{label: string, short: string, description: string, levels: array<string, float>}> the athlete's tiers */
+    public function tiers(): array
+    {
+        return Physique::tiers($this->athlete()->sex);
+    }
+
     public function target(): string
     {
-        $key = User::orderBy('id')->value('physique_target');
+        $athlete = $this->athlete();
+        $key = $athlete->physique_target;
 
-        return isset(Physique::TIERS[$key]) ? $key : Physique::DEFAULT_TARGET;
+        return isset($this->tiers()[$key]) ? $key : Physique::defaultTarget($athlete->sex);
     }
 
     public function setTarget(string $key): void
     {
-        if (! isset(Physique::TIERS[$key])) {
-            throw ValidationException::withMessages(['target' => "Unknown physique tier '{$key}'. Use one of: ".implode(', ', array_keys(Physique::TIERS))]);
+        if (! isset($this->tiers()[$key])) {
+            throw ValidationException::withMessages(['target' => "Unknown physique tier '{$key}'. Use one of: ".implode(', ', array_keys($this->tiers()))]);
         }
-        User::query()->update(['physique_target' => $key]);
+        $this->athlete()->update(['physique_target' => $key]);
     }
 
     /**
@@ -141,8 +156,9 @@ class PhysiqueService
                 'key' => $key, 'label' => $m['label'], 'region' => $m['region'], 'side' => $m['side'],
                 'exercises' => collect($m['exercises'])->map(fn ($s) => ['slug' => $s, 'name' => $exerciseNames[$s] ?? null, 'url' => route('exercises.show', $s)])->filter(fn ($e) => $e['name'])->values(),
             ])->values(),
-            'tiers' => collect(Physique::TIERS)->map(fn ($t, $key) => ['key' => $key] + $t)->values(),
-            'scale' => Physique::SCALE,
+            'tiers' => collect($this->tiers())->map(fn ($t, $key) => ['key' => $key] + $t)->values(),
+            'scale' => Physique::scale($this->athlete()->sex),
+            'sex' => $this->athlete()->sex ?? 'male',
             'natural_limit' => Physique::NATURAL_LIMIT,
             'target' => $this->target(),
             'me' => $this->current(),
@@ -163,10 +179,11 @@ class PhysiqueService
         $rows = $this->rows($me, $tier);
 
         return [
-            'scale' => Physique::SCALE,
+            'sex' => $this->athlete()->sex,
+            'scale' => Physique::scale($this->athlete()->sex),
             'natural_limit' => Physique::NATURAL_LIMIT,
             'muscle_keys' => array_keys(Physique::MUSCLES),
-            'tiers' => collect(Physique::TIERS)->map(fn ($t) => ['label' => $t['label'], 'description' => $t['description'], 'levels' => $t['levels']])->all(),
+            'tiers' => collect($this->tiers())->map(fn ($t) => ['label' => $t['label'], 'description' => $t['description'], 'levels' => $t['levels']])->all(),
             'target_tier' => $tier,
             'saved_target_tier' => $this->target(),
             'current' => collect($me)->only(['id', 'date', 'source_label', 'estimated', 'summary', 'rated'])->all(),
@@ -187,7 +204,7 @@ class PhysiqueService
         $rows = $this->rows($me, $tier);
 
         return [
-            'target_tier' => Physique::tier($tier)['label'],
+            'target_tier' => Physique::tier($tier, $this->athlete()->sex)['label'],
             'overall_pct_of_target' => $this->overallPct($rows),
             'biggest_gaps' => $rows->sortBy('size_pct')->take(3)->map(fn ($r) => "{$r['label']} {$r['size_pct']}%")->values()->all(),
             'last_update' => $me['estimated'] ? 'never rated – whole-body estimate from scan FFMI; rate muscles with save_muscle_map' : "{$me['date']} ({$me['source_label']})",
@@ -224,7 +241,7 @@ class PhysiqueService
     /** @return Collection<string, array<string, mixed>> */
     private function rows(array $me, string $tier): Collection
     {
-        $cmp = Physique::compare($me['levels'], Physique::tier($tier)['levels']);
+        $cmp = Physique::compare($me['levels'], Physique::tier($tier, $this->athlete()->sex)['levels']);
 
         return collect($cmp)->map(fn ($c, $k) => ['muscle' => $k, 'label' => Physique::MUSCLES[$k]['label']] + $c
             + array_filter(['notes' => $me['notes'][$k] ?? null])
