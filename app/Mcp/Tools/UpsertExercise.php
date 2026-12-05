@@ -26,7 +26,7 @@ class UpsertExercise extends BaseTool
             'category' => $schema->string()->enum(['strength', 'cardio', 'mobility', 'core']),
             'mechanic' => $schema->string()->enum(['compound', 'isolation']),
             'region' => $schema->string()->enum(['upper', 'lower', 'core', 'full']),
-            'load_type' => $schema->string()->enum(['barbell', 'dumbbell', 'machine', 'cable', 'bodyweight', 'time']),
+            'load_type' => $schema->string()->enum(['barbell', 'dumbbell', 'kettlebell', 'machine', 'cable', 'bodyweight', 'time']),
             'measure' => $schema->string()->enum(['reps', 'time', 'duration'])->description('reps, time (seconds per set) or duration (minutes)'),
             'primary_muscles' => $list('e.g. ["chest"]'), 'secondary_muscles' => $list(''),
             'equipment' => $list('Equipment keys from get_gyms equipment_catalogue'),

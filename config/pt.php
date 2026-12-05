@@ -47,7 +47,13 @@ return [
         'deload_met' => 3.5,
         'cardio_met' => 5.0,
         'mobility_met' => 2.5,
-        'exercise_mets' => ['stationary-bike' => 5.5, 'walk' => 3.5, 'incline-walk' => 6.0, 'rowing-machine' => 7.0, 'elliptical' => 5.0, 'stair-climber' => 9.0],
+        // Interval sessions are logged as one block (warm-up, hard and easy parts, cool-down), so theirs are session averages.
+        // Battle ropes and sled pushes log only the working seconds.
+        'exercise_mets' => [
+            'stationary-bike' => 5.5, 'recumbent-bike' => 4.8, 'walk' => 3.5, 'incline-walk' => 6.0, 'rowing-machine' => 7.0, 'elliptical' => 5.0, 'stair-climber' => 9.0,
+            'bike-intervals' => 7.0, 'rower-intervals' => 8.0, 'incline-walk-intervals' => 6.5, 'elliptical-intervals' => 6.5, 'stair-climber-intervals' => 9.0,
+            'battle-ropes' => 8.0, 'sled-push' => 8.0,
+        ],
         'seconds_per_rep' => 4, // time under tension per rep, for Strava's active time
     ],
 
@@ -104,10 +110,13 @@ return [
         ],
         'Cardio' => [
             'stationary_bike' => 'Stationary bike',
+            'recumbent_bike' => 'Recumbent bike (seat with backrest)',
             'treadmill' => 'Treadmill',
             'rower' => 'Rowing machine',
             'elliptical' => 'Elliptical / cross-trainer',
             'stair_climber' => 'Stair climber',
+            'battle_ropes' => 'Battle ropes',
+            'sled' => 'Sled / prowler',
         ],
     ],
 

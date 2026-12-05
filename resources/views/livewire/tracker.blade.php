@@ -124,7 +124,7 @@
                             'weight' => $log?->weight ?? $prevLog?->weight ?? $sg['weight'] ?? $lastSet?->weight,
                             'reps' => $log?->reps ?? $prevLog?->reps ?? $lastSet?->reps ?? $current->rep_max ?? $current->rep_min,
                             'secs' => $log?->duration_seconds ?? ($dur ? ($current->minutes_min ?? 20) * 60 : ($current->seconds ?? 45)),
-                            'rir' => $log?->rir ?? null, 'fail' => (bool) $log?->is_failure, 'step' => $ex->load_type === 'dumbbell' ? 2 : 2.5,
+                            'rir' => $log?->rir ?? null, 'fail' => (bool) $log?->is_failure, 'step' => in_array($ex->load_type, ['dumbbell', 'kettlebell'], true) ? 2 : 2.5,
                             'rest' => $current->rest_seconds ?? $ex->defaultRest(), 'superset' => (bool) $current->superset,
                         ];
                     @endphp
