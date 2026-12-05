@@ -40,6 +40,19 @@ class ExerciseLibraryTest extends TestCase
         }
     }
 
+    public function test_every_exercise_has_an_animated_form_demo(): void
+    {
+        $motions = [];
+        foreach (glob(resource_path('js/demo/library/*.js')) as $file) {
+            preg_match_all("/^\s{4}'([a-z0-9-]+)': \(\) =>/m", file_get_contents($file), $matches);
+            array_push($motions, ...$matches[1]);
+        }
+
+        foreach ($this->library() as $e) {
+            $this->assertContains($e['slug'], $motions, "{$e['slug']} has no motion in resources/js/demo/library");
+        }
+    }
+
     /** @return list<array<string, mixed>> */
     private function library(): array
     {

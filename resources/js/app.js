@@ -1,5 +1,6 @@
 import Chart from 'chart.js/auto';
 import physiqueViewer from './physique/viewer.js';
+import './demo/register.js';
 import './pwa.js';
 
 window.Chart = Chart;

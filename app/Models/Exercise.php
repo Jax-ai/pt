@@ -62,6 +62,18 @@ class Exercise extends Model
         return $this->isCompound() ? config('pt.rest.compound') : config('pt.rest.isolation');
     }
 
+    /** Library exercises each have an animated 3D form demo (resources/js/demo/library). */
+    public function hasAnimation(): bool
+    {
+        return in_array($this->slug, self::librarySlugs(), true);
+    }
+
+    /** @return list<string> */
+    public static function librarySlugs(): array
+    {
+        return once(fn () => array_column(require database_path('data/exercises.php'), 'slug'));
+    }
+
     public function imageUrls(): array
     {
         return array_map(fn ($p) => str_starts_with($p, 'http') ? $p : asset($p), $this->images ?? []);

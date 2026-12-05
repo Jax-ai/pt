@@ -124,8 +124,11 @@
 input[type=number]::-webkit-outer-spin-button, input[type=number]::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
 input[type=number] { -moz-appearance: textfield; }
 
-/* Two-frame exercise demonstration: start ↔ end position. */
-.demo { position: relative; overflow: hidden; background: var(--c-raise); }
+/* Exercise demo: the animated 3D figure (resources/js/demo). Photos or an icon inside show until it draws, or if it can't. */
+pt-demo { display: block; position: relative; overflow: hidden; background: var(--c-raise); }
+pt-demo[data-anim] > * { visibility: hidden; }
+/* Two-frame photo fallback: start ↔ end position. */
+.demo { position: absolute; inset: 0; overflow: hidden; }
 .demo img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .demo img + img { animation: demo-flip 2.4s steps(1, end) infinite; }
 @keyframes demo-flip { 0% { opacity: 0; } 50% { opacity: 1; } }

@@ -3,7 +3,7 @@
     <a href="{{ route('exercises') }}" wire:navigate class="btn-quiet -ml-3 mt-2"><x-icon name="chevron-left" class="size-4" /> Library</a>
     <div class="grid gap-5 lg:grid-cols-2">
         <div class="space-y-4">
-            <x-demo :exercise="$ex" class="aspect-[4/3] w-full rounded-3xl" />
+            <x-demo :exercise="$ex" controls class="aspect-[4/3] w-full rounded-3xl" />
             <a href="{{ $ex->videoSearchUrl() }}" target="_blank" rel="noopener" class="btn-ghost w-full"><x-icon name="video" class="size-4" /> {{ $ex->video_url ? 'Watch form video' : 'Find a form video on YouTube' }}</a>
         </div>
         <div class="space-y-5">

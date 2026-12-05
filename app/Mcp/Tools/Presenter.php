@@ -59,7 +59,7 @@ class Presenter
         $base = [
             'slug' => $e->slug, 'name' => $e->name, 'primary' => $e->primary_muscles, 'secondary' => $e->secondary_muscles,
             'equipment' => $e->equipment, 'mechanic' => $e->mechanic, 'region' => $e->region, 'load' => $e->load_type, 'measure' => $e->measure,
-            'joints' => array_keys($e->joints ?? []) ?: null, 'alternatives' => $e->alternatives, 'has_demo' => ! empty($e->images),
+            'joints' => array_keys($e->joints ?? []) ?: null, 'alternatives' => $e->alternatives, 'has_demo' => ! empty($e->images) || $e->hasAnimation(),
         ];
         if ($athlete = app(CurrentAthlete::class)->user()) {
             $base['for_athlete'] = array_filter([

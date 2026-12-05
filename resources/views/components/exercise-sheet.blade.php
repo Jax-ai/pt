@@ -11,7 +11,7 @@
                     <button type="button" class="btn-quiet size-10 p-0" x-on:click="open = false"><x-icon name="x" /></button>
                 </div>
                 <div class="space-y-5 p-5">
-                    <x-demo :exercise="$exercise" class="aspect-[4/3] w-full rounded-2xl" />
+                    <x-demo :exercise="$exercise" controls class="aspect-[4/3] w-full rounded-2xl" />
                     <div class="flex flex-wrap gap-2">
                         <span class="chip capitalize">{{ $exercise->mechanic }}</span>
                         @foreach ($exercise->secondary_muscles ?? [] as $m)<span class="chip capitalize">{{ $m }}</span>@endforeach
