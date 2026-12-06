@@ -4,6 +4,8 @@
  * Demos with `controls` show the phase caption and tempo bar, play/pause, slow motion and drag-to-turn.
  */
 import { PALETTES } from './figure.js';
+import { MUSCLES } from './v2/anatomy.js';
+import { PALETTES2 } from './v2/figure.js';
 import { MOTIONS } from './library/index.js';
 import { Stage } from './stage.js';
 
@@ -16,7 +18,14 @@ const theme = () => (document.documentElement.dataset.theme === 'light' ? 'light
 function getStage() {
     if (failed) return null;
     try {
-        stage ??= new Stage();
+        if (!stage) {
+            stage = new Stage();
+            // The 2.0 figure arrives from a worker: redraw everything when it does.
+            stage.onready = () => {
+                for (const d of demos) d.dirty = true;
+                wake();
+            };
+        }
         stage.setTheme(theme());
         return stage;
     } catch (e) {
@@ -113,6 +122,18 @@ button.on { background: var(--c-brand, #e0312b); color: var(--c-brand-ink, #fff)
 .seg { position: relative; border-radius: 2px; overflow: hidden; background: color-mix(in srgb, var(--c-fg, #fff) 16%, transparent); }
 .seg i { position: absolute; inset: 0; background: var(--c-brand, #e0312b); transform-origin: left; transform: scaleX(0); }
 [hidden] { display: none !important; }
+.legend .heat { width: 34px; height: 6px; border-radius: 3px; }
+.muscles { position: absolute; top: 30px; left: 10px; width: max-content; min-width: 112px; max-width: min(200px, 42%); display: flex; flex-direction: column; gap: 5px;
+           padding: 7px 8px; border-radius: 10px; background: color-mix(in srgb, var(--c-raise, #1f1f1f) 90%, transparent); box-shadow: 0 1px 2px rgb(0 0 0 / .12); }
+.muscles.open { width: min(200px, 42%); }
+.muscles .m { display: grid; grid-template-columns: 1fr; gap: 2px; }
+.muscles .n { font-size: 11px; font-weight: 600; line-height: 1.2; color: var(--c-fg, #f5f5f5); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.muscles .r { font-size: 10px; line-height: 1.25; color: var(--c-mute, #888); }
+.muscles .b { height: 4px; border-radius: 2px; background: color-mix(in srgb, var(--c-fg, #fff) 12%, transparent); overflow: hidden; }
+.muscles .b i { display: block; height: 100%; width: 0; border-radius: 2px; transition: width .12s linear, background-color .12s linear; }
+.muscles .more { pointer-events: auto; align-self: flex-start; height: 22px; min-width: 0; padding: 0 8px; font-size: 11px; }
+.muscles:not(.open) .m:not(:first-child), .muscles:not(.open) .r { display: none; }
+:host([compact]) .muscles .r { display: none; }
 `;
 
 class Demo {
@@ -165,6 +186,7 @@ class Demo {
         const tl = m.def.timeline;
         this.poster = m.def.poster ?? (tl.marks.length > 1 ? tl.marks[1].t1 - 0.01 : tl.dur * 0.3);
         this.t = this.controls || !reduced.matches ? 0 : this.poster;
+        this.cssW = el.getBoundingClientRect().width;
         this.build();
         this.resize();
     }
@@ -173,7 +195,9 @@ class Demo {
         const tl = this.motion.def.timeline;
         const label = this.el.getAttribute('label') || '';
         this.root.innerHTML = `<style>${STYLE}</style><canvas role="img" aria-label="${label.replace(/"/g, '&quot;')} – animated form demonstration"></canvas>` + (this.controls ? `
-            <div class="legend"><span><i class="p"></i>Working</span><span><i class="s"></i>Helping</span></div>
+            ${this.motion.def.engine === 2
+                ? `<div class="legend"><span>Muscle effort</span><span><i class="heat"></i></span></div>${this.panel()}`
+                : '<div class="legend"><span><i class="p"></i>Working</span><span><i class="s"></i>Helping</span></div>'}
             <div class="hint">Drag to turn</div>
             <div class="ui">
                 <div class="row">
@@ -188,6 +212,7 @@ class Demo {
         this.ctx = this.canvas.getContext('2d');
         this.cap = this.root.querySelector('.cap');
         this.segs = [...this.root.querySelectorAll('.seg i')];
+        this.bars = [...this.root.querySelectorAll('.muscles .b i')];
         this.capMark = -1;
         if (this.controls) {
             this.legend();
@@ -196,8 +221,26 @@ class Demo {
         }
     }
 
+    /** 2.0 demos: the muscles the exercise is about, with what each does and a live bar of how hard it works. */
+    panel() {
+        const focus = this.motion.def.focus ?? [];
+        if (!focus.length) return '';
+        const esc = (t) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;');
+        return `<div class="muscles${this.cssW >= 600 ? ' open' : ''}">${focus.map(([key, label, role]) => {
+            const name = label ?? MUSCLES[key.replace(/_[LR]$/, '')]?.[0] ?? key;
+            return `<div class="m" title="${esc(role ?? '')}"><div class="n">${esc(name)}</div><div class="r">${esc(role ?? '')}</div><div class="b"><i></i></div></div>`;
+        }).join('')}<button class="more" aria-expanded="false" aria-label="Show the muscles at work">+${focus.length - 1}</button></div>`;
+    }
+
     legend() {
         if (!this.controls || !stage) return;
+        if (this.motion.def.engine === 2) {
+            const p = PALETTES2[stage.theme];
+            const heat = this.root.querySelector('.legend .heat');
+            if (heat) heat.style.background = `linear-gradient(90deg, ${p.skin}, ${p.low}, ${p.high})`;
+            this.heat = [p.low, p.high];
+            return;
+        }
         const p = PALETTES[stage.theme];
         this.root.querySelector('.legend i.p').style.background = p.primary;
         this.root.querySelector('.legend i.s').style.background = p.secondary;
@@ -241,6 +284,13 @@ class Demo {
             this.syncButtons();
         });
         root.querySelector('.reset').addEventListener('click', () => this.resetView());
+        root.querySelector('.muscles .more')?.addEventListener('click', (e) => {
+            e.stopPropagation();
+            const box = root.querySelector('.muscles');
+            const open = box.classList.toggle('open');
+            e.currentTarget.textContent = open ? 'Less' : `+${box.querySelectorAll('.m').length - 1}`;
+            e.currentTarget.setAttribute('aria-expanded', String(open));
+        });
     }
 
     toggle() {
@@ -270,6 +320,7 @@ class Demo {
         const r = this.el.getBoundingClientRect();
         const dpr = Math.min(window.devicePixelRatio || 1, 2);
         this.cssW = r.width;
+        this.el.toggleAttribute('compact', r.width < 520);
         this.w = Math.round(r.width * dpr);
         this.h = Math.round(r.height * dpr);
         if (this.canvas && (this.canvas.width !== this.w || this.canvas.height !== this.h)) {
@@ -307,11 +358,20 @@ class Demo {
             console.error(e);
             return;
         }
+        if (!res) return;
         if (!this.controls) return;
         const tl = def.timeline, st = res.state;
         if (st.mark !== this.capMark) {
             this.capMark = st.mark;
             this.cap.textContent = st.label;
+        }
+        if (this.bars?.length && st.activation) {
+            const focus = def.focus;
+            this.bars.forEach((bar, i) => {
+                const a = Math.max(0, Math.min(1, st.activation[focus[i][0]] ?? 0));
+                bar.style.width = `${Math.round(a * 100)}%`;
+                bar.style.backgroundColor = a > 0.55 ? this.heat[1] : this.heat[0];
+            });
         }
         const tt = ((this.t % tl.dur) + tl.dur) % tl.dur;
         tl.marks.forEach((m, i) => {

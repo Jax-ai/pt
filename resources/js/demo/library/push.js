@@ -5,6 +5,7 @@ import { Vector3 } from 'three';
 import { phases } from '../timeline.js';
 import { M, band, barbell, bench, box, cableColumn, cyl, dHandle, dipBars, dumbbells, dynRod, fixed, group, handleEnd, leverHandles, machineSeat, mat, moving, rbox } from '../props.js';
 import { BODY, cam, feet, mix, solve } from './common.js';
+import { cableLateralRaise } from '../v2/motions.js';
 
 const lerp3 = (a, b, t) => a.map((x, i) => mix(x, b[i], t));
 
@@ -372,7 +373,7 @@ export default {
             { label: 'Lower slowly against the band', dur: 2.2, to: { a: 0 }, effort: 0.5 },
         ], ({ a }) => ({ ...STAND, root: { p: [0, BODY.hip - 0.015, 0], r: [4, 0, 0] }, arms: raiseArm(a) })),
     }),
-    'cable-lateral-raise': () => cableLateral('Raise to shoulder height, elbow leading'),
+    'cable-lateral-raise': () => cableLateralRaise(),
     'single-arm-cable-lateral-raise': () => cableLateral('Raise out to the side – no shrugging'),
 };
 

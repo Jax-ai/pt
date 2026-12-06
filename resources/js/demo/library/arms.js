@@ -4,6 +4,7 @@
 import { phases } from '../timeline.js';
 import { M, band, bench, box, cableBar, cableColumn, dumbbells, ezBar, fixed, gobletDumbbell, handsMid, rbox, rope, ropeEnd } from '../props.js';
 import { BODY, cam, feet, mix, solve } from './common.js';
+import { preacherCurl } from '../v2/motions.js';
 
 /** Standing curl: c 0 = arms straight, 1 = fully curled. sup = how far the palms turn up (90 palms forward, 0 hammer). */
 function standingCurl({ c }, { sup = 90, sh = [2, 8, 0] } = {}) {
@@ -83,16 +84,7 @@ export default {
             arms: { sh: [mix(-36, -26, c), 8, 0], el: mix(4, 136, c), sup: 90, wr: mix(0, 10, c), clav: [0, -8] },
         })),
     }),
-    'preacher-curl': () => ({
-        cam: cam(-74, 6, [0, 0.95, 0.12], [1.5, 1.6]),
-        props: () => [preacherBench(), ezBar({ plates: 1 })],
-        timeline: phases({ c: 0 }, [
-            { label: 'Armpits snug on the top of the pad', dur: 0.7, effort: 0.35 },
-            { label: 'Curl up – elbows stay on the pad', dur: 1.0, to: { c: 1 }, effort: 1 },
-            { label: 'Squeeze', dur: 0.3, effort: 0.9 },
-            { label: 'Lower slowly to almost straight · 2–3 s', dur: 2.4, to: { c: 0 }, effort: 0.55 },
-        ], ({ c }) => ({ ...PREACHER, arms: { ...preacherArm(c), sh: [62, 2, -10], sup: 62 } })),
-    }),
+    'preacher-curl': () => preacherCurl(),
     'one-arm-dumbbell-preacher-curl': () => ({
         cam: cam(-74, 6, [0, 0.95, 0.12], [1.5, 1.6]),
         props: () => [preacherBench(), ...dumbbells()],
