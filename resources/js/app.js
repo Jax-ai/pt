@@ -101,9 +101,9 @@ document.addEventListener('alpine:init', () => {
     }));
 
     /*
-     * Rest countdown from a server timestamp (or a local one when offline). Phases: rest → ready (last 10 s) →
-     * go (time to lift), which stays up for opts.hold seconds or until dismissed. opts.key names one rest across
-     * Livewire re-renders, so minimising or dismissing it sticks when the component is rebuilt.
+     * Rest countdown from a server timestamp (or a local one when offline). Phases: rest → ready (last 10 s). It beeps
+     * at zero and stays up opts.hold seconds after (0: closes straight away) or until dismissed. opts.key names one
+     * rest across Livewire re-renders, so minimising or dismissing it sticks when the component is rebuilt.
      */
     Alpine.data('restTimer', (endIso, totalSec, opts = {}) => ({
         end: endIso ? Date.parse(endIso) : null, total: totalSec || 90, now: Date.now(), t: null, fired: false, ticked: null,
@@ -140,7 +140,7 @@ document.addEventListener('alpine:init', () => {
         },
         get left() { return this.end ? Math.ceil((this.end - this.now) / 1000) : 0; },
         get running() { return !!this.end && !this.dismissed && this.now - this.end < this.hold; },
-        get phase() { return this.left <= 0 ? 'go' : this.left <= 10 ? 'ready' : 'rest'; },
+        get phase() { return this.left <= 10 ? 'ready' : 'rest'; },
         get pct() { return this.end ? Math.max(0, Math.min(1, (this.end - this.now) / 1000 / this.total)) : 0; },
         get text() { const s = Math.max(0, this.left); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); },
         get totalText() { return Math.floor(this.total / 60) + ':' + String(this.total % 60).padStart(2, '0'); },

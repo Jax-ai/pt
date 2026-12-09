@@ -159,38 +159,35 @@ pt-demo[data-anim] > * { visibility: hidden; }
 }
 
 /*
- * Rest timer phases: red while resting, amber for the last 10 s (get ready), green when it's time to lift.
- * The countdown digits beat once a second while getting ready.
+ * Rest timer phases: red while resting, amber for the last 10 s (get ready). The countdown digits beat once a
+ * second while getting ready.
  */
 .pt-rest { --phase: var(--c-brand); }
 .pt-rest[data-phase="ready"] { --phase: var(--c-amber); }
-.pt-rest[data-phase="go"] { --phase: var(--c-mint); }
 .pt-rest-bg { background: radial-gradient(120% 70% at 50% 38%, color-mix(in srgb, var(--phase) 22%, transparent), transparent 70%), var(--c-ink); transition: background .6s; }
 .pt-rest[data-phase="ready"] .pt-rest-digits { animation: pt-beat 1s ease-out infinite; }
-.pt-rest[data-phase="go"] .pt-rest-digits { animation: pt-go-pop .5s cubic-bezier(.2, 1.6, .4, 1) both; }
 .pt-rest-ring circle:last-child { transition: stroke-dashoffset .25s linear, stroke .6s; }
 @keyframes pt-beat { 0% { transform: scale(1.06); } 35%, 100% { transform: scale(1); } }
-@keyframes pt-go-pop { from { transform: scale(.6); opacity: 0; } }
 
 /*
- * Edge lighting around the whole screen when the next set is due (like a phone's notification edge light or the
- * Siri glow): a conic gradient spins behind two masks – a crisp line on the very edge and a soft glow that fades
- * inward. Only transforms and opacity animate, so it stays smooth on a phone.
+ * Edge light for the last 5 s of a rest (like a phone's notification edge light): a slow amber shimmer turns behind
+ * two masks – a thin line on the very edge and a soft glow that fades inward, breathing with the countdown.
+ * Only transforms and opacity animate, so it stays smooth on a phone.
  */
-.pt-edge { position: fixed; inset: 0; z-index: 46; pointer-events: none; overflow: hidden;
-    --edge-a: var(--c-amber); --edge-b: var(--c-brand); --edge-c: var(--c-amber); --edge-w: 46px; --edge-spin: 4s; }
-.pt-edge[data-phase="go"] { --edge-a: var(--c-mint); --edge-b: var(--c-sky); --edge-c: color-mix(in srgb, var(--c-mint) 45%, #fff); --edge-w: 78px; --edge-spin: 2.2s; }
+.pt-edge { position: fixed; inset: 0; z-index: 46; pointer-events: none; overflow: hidden; --edge-w: 26px; }
 /* The light only tints what it covers: text underneath stays sharp (multiply on white, screen on black). */
 [data-theme="light"] .pt-edge { mix-blend-mode: multiply; }
 [data-theme="dark"] .pt-edge { mix-blend-mode: screen; }
 .pt-edge > i { position: absolute; inset: 0; }
 .pt-edge > i::before {
+    --soft: color-mix(in srgb, var(--c-amber) 35%, transparent);
     content: ''; position: absolute; left: 50%; top: 50%; width: 170vmax; height: 170vmax; margin: -85vmax 0 0 -85vmax;
-    background: conic-gradient(from 0deg, var(--edge-a), var(--edge-b), var(--edge-c), var(--edge-a), var(--edge-b), var(--edge-c), var(--edge-a));
-    animation: pt-spin var(--edge-spin) linear infinite;
+    background: conic-gradient(from 0deg, var(--c-amber), var(--soft) 25%, var(--c-amber) 50%, var(--soft) 75%, var(--c-amber));
+    animation: pt-spin 6s linear infinite;
 }
 .pt-edge > .line {
-    --m: 5px;
+    --m: 3px;
+    opacity: .85;
     -webkit-mask-image: linear-gradient(to right, #000 var(--m), transparent var(--m) calc(100% - var(--m)), #000 calc(100% - var(--m))),
                         linear-gradient(to bottom, #000 var(--m), transparent var(--m) calc(100% - var(--m)), #000 calc(100% - var(--m)));
             mask-image: linear-gradient(to right, #000 var(--m), transparent var(--m) calc(100% - var(--m)), #000 calc(100% - var(--m))),
@@ -203,14 +200,11 @@ pt-demo[data-anim] > * { visibility: hidden; }
                         linear-gradient(to bottom, #000, transparent var(--edge-w) calc(100% - var(--edge-w)), #000);
     animation: pt-breathe 1s ease-in-out infinite;
 }
-.pt-edge > .glow::before { animation-direction: reverse; animation-duration: calc(var(--edge-spin) * 1.7); }
-.pt-edge > .flash { background: radial-gradient(closest-side, transparent 35%, var(--edge-a)); animation: pt-flash 1.4s ease-out both; }
-.pt-edge > .flash::before { display: none; }
 @keyframes pt-spin { to { transform: rotate(1turn); } }
-@keyframes pt-breathe { 0%, 100% { opacity: .5; } 50% { opacity: 1; } }
-@keyframes pt-flash { 0% { opacity: 0; } 10% { opacity: .8; } 100% { opacity: 0; } }
+@keyframes pt-breathe { 0%, 100% { opacity: .25; } 50% { opacity: .55; } }
 @media (prefers-reduced-motion: reduce) {
-    .pt-edge > i::before, .pt-edge > .glow, .pt-edge > .flash, .pt-rest-digits, .pt-pulse-ring { animation: none !important; }
+    .pt-edge > i::before, .pt-edge > .glow, .pt-rest-digits, .pt-pulse-ring { animation: none !important; }
+    .pt-edge > .glow { opacity: .4; }
 }
 
 .ring-progress { transform: rotate(-90deg); }

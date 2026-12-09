@@ -324,8 +324,8 @@
         </div>
     </section>
 
-    {{-- Rest timer: the "GO" signal stays up for a minute after the rest ends, until the next set or a tap. --}}
-    @if ($session->rest_ends_at && $session->rest_ends_at->gt(now()->subSeconds(60)))
+    {{-- Rest timer: closes itself at zero (with a beep), back to the set logger. --}}
+    @if ($session->rest_ends_at && $session->rest_ends_at->isFuture())
         @php
             $total = max(1, (int) $session->rest_started_at?->diffInSeconds($session->rest_ends_at));
             $nextUp = null;
