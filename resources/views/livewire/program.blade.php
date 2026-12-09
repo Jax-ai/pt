@@ -23,7 +23,7 @@
         <div class="grid grid-cols-7 gap-1.5">
             @for ($i = 0; $i < $totalDays; $i++)
                 @php $day = $start->addDays($i); $date = $day->toDateString(); $w = $workouts[$date] ?? null; $s = $done[$date] ?? null; $isToday = $date === $today;
-                    $c = match ($w?->type) { 'lift' => 'bg-raise', 'pump' => 'bg-violet/15', 'recovery' => 'bg-sky/10', 'scan' => 'bg-brand/20', default => 'bg-base' }; @endphp
+                    $c = match ($w?->type) { 'lift' => 'bg-raise', 'pump' => 'bg-violet/15', 'recovery' => 'bg-sky/10', 'scan' => 'bg-brand/20', default => 'bg-sunken' }; @endphp
                 <a href="{{ route('today', $date) }}" wire:navigate class="relative flex aspect-square flex-col justify-between rounded-lg p-1 text-left sm:p-1.5 {{ $c }} {{ $isToday ? 'ring-2 ring-brand' : '' }} {{ $w?->phase?->is_deload ? 'outline outline-1 outline-sky/40' : '' }}" title="Day {{ $i + 1 }} · {{ $day->format('D j M') }}{{ $w ? ' · '.$w->title : '' }}">
                     <span class="text-[9px] leading-none sm:text-[10px] {{ $s ? 'text-brand' : 'text-mute' }}">{{ $i + 1 }}</span>
                     <span class="hidden truncate text-[10px] leading-tight text-dim sm:block">{{ \Illuminate\Support\Str::limit($w?->title, 14, '') }}</span>

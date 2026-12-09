@@ -131,7 +131,7 @@
                             <div class="stepper h-14"><button type="button" x-on:click="r = Math.max(0, (+r || 0) - 1)">−</button><input type="number" inputmode="numeric" x-model.number="r"><button type="button" x-on:click="r = (+r || 0) + 1">+</button></div></div>
                     </div>
                     @unless ($current->is_amrap)
-                        <div class="rounded-xl bg-base p-3">
+                        <div class="rounded-xl bg-sunken p-3">
                             <p class="mb-2 text-[11px] uppercase tracking-wider text-mute">Warm-up for this weight</p>
                             <div class="grid grid-cols-4 gap-2 text-center">
                                 <template x-for="[p, reps] in [[.4, 10], [.6, 5], [.75, 3], [.9, 1]]"><div><p class="num text-lg" x-text="warm(p)"></p><p class="text-[10px] text-mute" x-text="reps + ' reps'"></p></div></template>
@@ -141,8 +141,8 @@
                     <div>
                         <p class="label">Reps left (RIR)</p>
                         <div class="grid grid-cols-2 gap-2">
-                            <button type="button" x-on:click="rir = 0" class="h-11 rounded-xl border text-sm" :class="rir === 0 ? 'border-brand bg-brand/10 text-brand' : 'border-line bg-base text-dim'">0 – nothing left</button>
-                            <button type="button" x-on:click="rir = 1" class="h-11 rounded-xl border text-sm" :class="rir === 1 ? 'border-brand bg-brand/10 text-brand' : 'border-line bg-base text-dim'">1 – one more</button>
+                            <button type="button" x-on:click="rir = 0" class="h-11 rounded-xl border text-sm" :class="rir === 0 ? 'border-brand bg-brand/10 text-brand' : 'border-line bg-sunken text-dim'">0 – nothing left</button>
+                            <button type="button" x-on:click="rir = 1" class="h-11 rounded-xl border text-sm" :class="rir === 1 ? 'border-brand bg-brand/10 text-brand' : 'border-line bg-sunken text-dim'">1 – one more</button>
                         </div>
                     </div>
                     @if ($stressed)
@@ -153,7 +153,7 @@
                         <input x-model="m" placeholder="Machine brand / setting" class="field text-sm">
                         <input x-model="n" placeholder="Notes (depth, grip…)" class="field text-sm">
                     </div>
-                    <div class="flex items-center justify-between rounded-xl bg-base px-4 py-3" x-show="e1"><span class="text-sm text-dim">Estimated 1RM</span><span class="num text-2xl text-brand" x-text="e1 + ' kg'"></span></div>
+                    <div class="flex items-center justify-between rounded-xl bg-sunken px-4 py-3" x-show="e1"><span class="text-sm text-dim">Estimated 1RM</span><span class="num text-2xl text-brand" x-text="e1 + ' kg'"></span></div>
                     <div class="flex gap-2">
                         <button type="button" class="btn-primary btn-lg flex-1" x-on:click="$wire.log({{ $current->id }}, w, r, rir, {{ $stressed ? 'k' : 'null' }}, m, n)"><x-icon name="check" class="size-5" /> Log test set</button>
                         <button type="button" class="btn-ghost btn-lg" wire:click="skipEntry({{ $current->id }})" wire:confirm="Skip this lift?">Skip</button>

@@ -97,6 +97,47 @@ class TrackerTest extends PtTestCase
         $this->assertEquals(5.0, $hack->progressionStep());
     }
 
+    public function test_superset_alternates_and_returns_to_the_first_exercise_after_each_round(): void
+    {
+        $c = Livewire::test(Tracker::class)->call('start');
+        $s = WorkoutSession::active();
+        [$a1, $a2] = $s->exercises()->where('superset', 'A')->orderBy('position')->get()->all(); // 2 sets each, last in the workout
+        $c->call('setCurrent', $a1->id);
+
+        $c->call('logSet', $a1->id, 1, ['weight' => 20, 'reps' => 10]);
+        $this->assertSame($a2->id, $s->fresh()->current_session_exercise_id, 'straight on to A2');
+        $this->assertNull($s->fresh()->rest_ends_at, 'no rest between the two');
+
+        $c->call('logSet', $a2->id, 1, ['weight' => 15, 'reps' => 12]);
+        $this->assertSame($a1->id, $s->fresh()->current_session_exercise_id, 'round done: back to A1');
+        $this->assertNotNull($s->fresh()->rest_ends_at, 'rest after the round');
+
+        $c->call('skipRest');
+        $c->call('logSet', $a1->id, 2, ['weight' => 20, 'reps' => 10]);
+        $this->assertSame($a2->id, $s->fresh()->current_session_exercise_id);
+        $this->assertNull($s->fresh()->rest_ends_at);
+
+        $c->call('logSet', $a2->id, 2, ['weight' => 15, 'reps' => 12]);
+        $first = $s->exercises()->orderBy('position')->first();
+        $this->assertSame($first->id, $s->fresh()->current_session_exercise_id, 'superset finished: on to the first exercise left');
+        $this->assertSame(['done', 'done'], [$a1->fresh()->status, $a2->fresh()->status]);
+    }
+
+    public function test_late_synced_superset_set_does_not_pull_the_athlete_back(): void
+    {
+        $c = Livewire::test(Tracker::class)->call('start');
+        $s = WorkoutSession::active();
+        [$a1, $a2] = $s->exercises()->where('superset', 'A')->orderBy('position')->get()->all();
+        $bench = $s->exercises()->orderBy('position')->first();
+        $c->call('setCurrent', $a1->id);
+        $c->call('logSet', $a1->id, 1, ['weight' => 20, 'reps' => 10]);
+        $c->call('setCurrent', $bench->id);
+
+        $c->call('logSet', $a2->id, 1, ['weight' => 15, 'reps' => 12]);
+
+        $this->assertSame($bench->id, $s->fresh()->current_session_exercise_id);
+    }
+
     public function test_only_one_active_session(): void
     {
         $this->actingAs($this->user);

@@ -18,7 +18,7 @@
                     <div class="flex flex-wrap gap-2">
                         @foreach ($items as $k => $label)
                             <label class="cursor-pointer"><input type="checkbox" wire:model="form.equipment" value="{{ $k }}" class="peer sr-only">
-                                <span class="inline-flex h-9 items-center rounded-xl border border-line bg-base px-3 text-xs text-dim peer-checked:border-brand peer-checked:bg-brand/10 peer-checked:text-brand">{{ $label }}</span></label>
+                                <span class="inline-flex h-9 items-center rounded-xl border border-line bg-sunken px-3 text-xs text-dim peer-checked:border-brand peer-checked:bg-brand/10 peer-checked:text-brand">{{ $label }}</span></label>
                         @endforeach
                     </div></div>
             @endforeach

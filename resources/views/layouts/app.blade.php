@@ -35,7 +35,7 @@
     @endphp
 
     {{-- Desktop side rail --}}
-    <aside class="fixed inset-y-0 left-0 z-30 hidden w-60 flex-col border-r border-line bg-base/80 px-3 py-5 backdrop-blur lg:flex">
+    <aside class="fixed inset-y-0 left-0 z-30 hidden w-60 flex-col border-r border-line bg-sunken/80 px-3 py-5 backdrop-blur lg:flex">
         <a href="{{ route('dashboard') }}" wire:navigate class="mb-8 flex items-center gap-2.5 px-2">
             <span class="grid size-9 place-items-center rounded-md bg-brand text-brand-ink"><x-icon name="bolt" class="size-5" /></span>
             <span class="font-display text-2xl leading-none">PT Coach</span>
@@ -72,7 +72,7 @@
                 @php $on = request()->routeIs(...$item['match']); @endphp
                 <a href="{{ route($item['route']) }}" wire:navigate class="relative flex flex-col items-center gap-1 pb-2 pt-2.5 text-[11px] font-medium {{ $on ? 'text-fg' : 'text-mute' }}">
                     @if ($item['route'] === 'train')
-                        <span class="-mt-5 grid size-12 place-items-center rounded-2xl {{ $activeSession ? 'bg-brand text-brand-ink animate-pulse' : ($on ? 'bg-brand text-brand-ink' : 'bg-raise text-fg border border-line') }} shadow-lg shadow-black/20"><x-icon :name="$item['icon']" class="size-6" /></span>
+                        <span class="-mt-5 grid size-12 place-items-center rounded-2xl {{ $activeSession ? 'bg-brand text-brand-ink pt-pulse-ring' : ($on ? 'bg-brand text-brand-ink' : 'bg-raise text-fg border border-line') }} shadow-lg shadow-black/20"><x-icon :name="$item['icon']" class="size-6" /></span>
                     @else
                         <x-icon :name="$item['icon']" class="size-6 {{ $on ? 'text-brand' : '' }}" />
                     @endif

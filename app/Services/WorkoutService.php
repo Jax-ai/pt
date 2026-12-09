@@ -124,27 +124,51 @@ class WorkoutService
         $done = $se->sets()->whereNotNull('completed_at')->count();
         $rest = $se->rest_seconds ?? $se->exercise->defaultRest();
 
-        // In a superset, alternate with the partner and rest only after both have done the set.
-        $partner = $se->superset ? $session->exercises()->where('superset', $se->superset)->where('id', '!=', $se->id)->where('status', 'pending')->first() : null;
-        $partnerPending = $partner && $partner->sets()->whereNotNull('completed_at')->count() < $done;
-
         if ($done >= $se->target_sets) {
             $se->update(['status' => 'done', 'completed_at' => $completedAt]);
-            if ($partnerPending) {
-                $session->update(['current_session_exercise_id' => $partner->id]);
-            } elseif ($session->current_session_exercise_id === $se->id || $partner) {
-                $this->advance($session, $se);
+        }
+
+        // Only steer the athlete if they are on this exercise (or its superset): a set synced late from the
+        // offline queue must not drag them back from an exercise they have moved on to.
+        $linked = $se->superset ? $session->exercises()->where('superset', $se->superset)->pluck('id') : collect([$se->id]);
+        $following = $linked->contains($session->current_session_exercise_id);
+        $turn = $se->superset ? $this->supersetTurn($se, $done) : null;
+
+        if ($turn['next'] ?? null) {
+            if ($following) {
+                $session->update(['current_session_exercise_id' => $turn['next']->id]);
             }
-        } elseif ($partnerPending) {
-            $session->update(['current_session_exercise_id' => $partner->id]);
+        } elseif ($done >= $se->target_sets && $following) {
+            $this->advance($session, $se);
         }
 
         $restEndsAt = $completedAt->copy()->addSeconds($rest);
-        if ($rest > 0 && ! $partnerPending && $restEndsAt->isFuture()) {
+        if ($rest > 0 && ($turn['rest'] ?? true) && $restEndsAt->isFuture()) {
             $session->update(['rest_started_at' => $completedAt, 'rest_ends_at' => $restEndsAt]);
         }
 
         return $set;
+    }
+
+    /**
+     * Who goes next in a superset once $se has logged its set of round $round. A partner that still owes this
+     * round goes straight away (no rest in between, the next one after $se in workout order). When the round
+     * is complete the athlete rests, then starts the next round with the member that has the fewest sets
+     * logged – normally the first one (A1). `next` is null when every member is finished.
+     *
+     * @return array{next: ?SessionExercise, rest: bool}
+     */
+    private function supersetTurn(SessionExercise $se, int $round): array
+    {
+        $pending = $se->session->exercises()->where('superset', $se->superset)->where('status', 'pending')
+            ->withCount(['sets as logged_sets' => fn ($q) => $q->whereNotNull('completed_at')])->get();
+
+        $behind = $pending->filter(fn (SessionExercise $m) => $m->id !== $se->id && $m->logged_sets < $round);
+        if ($behind->isNotEmpty()) {
+            return ['next' => $behind->first(fn (SessionExercise $m) => $m->position > $se->position) ?? $behind->first(), 'rest' => false];
+        }
+
+        return ['next' => $pending->sortBy([['logged_sets', 'asc'], ['position', 'asc']])->first(), 'rest' => true];
     }
 
     /** A client timestamp is trusted only within the session: never before it started, never in the future. */

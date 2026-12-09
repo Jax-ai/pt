@@ -15,10 +15,11 @@
     --c-card: #ffffff;
     --c-raise: #e9e9e9;
     --c-line: #e2e2e2;
-    --c-line-2: #cfcfcf;
+    --c-line-2: #c2c2c2;
     --c-fg: #0a0a0a;
-    --c-dim: #595959;
-    --c-mute: #8a8a8a;
+    /* Secondary text stays readable on white and on the grey button fills (≥ 4.5:1), even in a bright gym. */
+    --c-dim: #474747;
+    --c-mute: #6b6b6b;
     --c-brand: #cf1f1f;
     --c-brand-hover: #a81818;
     --c-brand-ink: #ffffff;
@@ -53,7 +54,7 @@
     --font-sans: var(--font-montserrat, 'Montserrat'), 'Helvetica Neue', Arial, system-ui, sans-serif;
     --font-display: var(--font-dm-serif-display, 'DM Serif Display'), Georgia, 'Times New Roman', serif;
     --color-ink: var(--c-ink);
-    --color-base: var(--c-base);
+    --color-sunken: var(--c-base); /* not "base": text-base would turn into a colour */
     --color-card: var(--c-card);
     --color-raise: var(--c-raise);
     --color-line: var(--c-line);
@@ -103,14 +104,20 @@
 @utility chip-rose { @apply chip border-rose/30 bg-rose/10 text-rose; }
 @utility chip-violet { @apply chip border-violet/30 bg-violet/10 text-violet; }
 @utility field {
-    @apply w-full rounded-xl border border-line bg-base px-3.5 h-12 text-fg placeholder:text-mute focus:border-brand/60 focus:outline-none focus:ring-2 focus:ring-brand/15;
+    @apply w-full rounded-xl border border-line bg-sunken px-3.5 h-12 text-fg placeholder:text-mute focus:border-brand/60 focus:outline-none focus:ring-2 focus:ring-brand/15;
     &:is(textarea) { @apply h-auto py-3; }
 }
 @utility label { @apply mb-1.5 block text-xs font-medium text-dim; }
 @utility stepper {
-    @apply flex items-stretch rounded-xl border border-line bg-base overflow-hidden;
-    & button { @apply w-11 shrink-0 text-xl text-dim active:bg-raise; }
+    @apply flex items-stretch rounded-xl border border-line bg-sunken overflow-hidden;
+    & button { @apply w-11 shrink-0 text-xl text-fg active:bg-raise; }
     & input { @apply w-full min-w-0 bg-transparent text-center font-display font-normal tabular-nums text-2xl focus:outline-none; }
+}
+/* The set logger's big −/+ controls: thumb-sized, readable from arm's length. */
+@utility stepper-lg {
+    @apply flex h-16 items-stretch gap-1.5;
+    & button { @apply grid w-16 shrink-0 place-items-center rounded-xl border border-line-2 bg-card text-3xl font-light text-fg transition select-none active:scale-95 active:bg-raise; touch-action: manipulation; -webkit-touch-callout: none; }
+    & input { @apply w-full min-w-0 rounded-xl border border-line bg-card text-center font-display font-normal tabular-nums text-4xl text-fg placeholder:text-mute focus:border-brand/60 focus:outline-none focus:ring-2 focus:ring-brand/15; }
 }
 @utility bar {
     @apply h-2 rounded-full bg-raise overflow-hidden;
@@ -133,6 +140,78 @@ pt-demo[data-anim] > * { visibility: hidden; }
 .demo img + img { animation: demo-flip 2.4s steps(1, end) infinite; }
 @keyframes demo-flip { 0% { opacity: 0; } 50% { opacity: 1; } }
 .demo.demo-paused img + img { animation: none; opacity: 0; }
+
+/* Full-screen form demo (resources/js/demo/player.js): the second zoom level above the exercise sheet. */
+.pt-demo-full { position: fixed; inset: 0; z-index: 80; background: var(--c-raise); animation: pt-fade-in .18s ease-out; }
+.pt-demo-full > pt-demo { position: absolute; inset: 0; width: 100%; height: 100%; }
+.pt-demo-full-close {
+    position: absolute; z-index: 1; top: max(env(safe-area-inset-top), 10px); right: 10px; display: grid; place-items: center; width: 44px; height: 44px;
+    border-radius: 999px; color: var(--c-fg); background: color-mix(in srgb, var(--c-card) 80%, transparent); border: 1px solid var(--c-line-2);
+    box-shadow: 0 2px 10px rgb(0 0 0 / .15); backdrop-filter: blur(8px);
+}
+@keyframes pt-fade-in { from { opacity: 0; } }
+
+/* Active-workout tab: a ring pulses out from a solid button (an opacity pulse washed it out to pale pink). */
+.pt-pulse-ring { animation: pt-pulse-ring 2s ease-out infinite; }
+@keyframes pt-pulse-ring {
+    0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--c-brand) 55%, transparent); }
+    70%, 100% { box-shadow: 0 0 0 12px color-mix(in srgb, var(--c-brand) 0%, transparent); }
+}
+
+/*
+ * Rest timer phases: red while resting, amber for the last 10 s (get ready), green when it's time to lift.
+ * The countdown digits beat once a second while getting ready.
+ */
+.pt-rest { --phase: var(--c-brand); }
+.pt-rest[data-phase="ready"] { --phase: var(--c-amber); }
+.pt-rest[data-phase="go"] { --phase: var(--c-mint); }
+.pt-rest-bg { background: radial-gradient(120% 70% at 50% 38%, color-mix(in srgb, var(--phase) 22%, transparent), transparent 70%), var(--c-ink); transition: background .6s; }
+.pt-rest[data-phase="ready"] .pt-rest-digits { animation: pt-beat 1s ease-out infinite; }
+.pt-rest[data-phase="go"] .pt-rest-digits { animation: pt-go-pop .5s cubic-bezier(.2, 1.6, .4, 1) both; }
+.pt-rest-ring circle:last-child { transition: stroke-dashoffset .25s linear, stroke .6s; }
+@keyframes pt-beat { 0% { transform: scale(1.06); } 35%, 100% { transform: scale(1); } }
+@keyframes pt-go-pop { from { transform: scale(.6); opacity: 0; } }
+
+/*
+ * Edge lighting around the whole screen when the next set is due (like a phone's notification edge light or the
+ * Siri glow): a conic gradient spins behind two masks – a crisp line on the very edge and a soft glow that fades
+ * inward. Only transforms and opacity animate, so it stays smooth on a phone.
+ */
+.pt-edge { position: fixed; inset: 0; z-index: 46; pointer-events: none; overflow: hidden;
+    --edge-a: var(--c-amber); --edge-b: var(--c-brand); --edge-c: var(--c-amber); --edge-w: 46px; --edge-spin: 4s; }
+.pt-edge[data-phase="go"] { --edge-a: var(--c-mint); --edge-b: var(--c-sky); --edge-c: color-mix(in srgb, var(--c-mint) 45%, #fff); --edge-w: 78px; --edge-spin: 2.2s; }
+/* The light only tints what it covers: text underneath stays sharp (multiply on white, screen on black). */
+[data-theme="light"] .pt-edge { mix-blend-mode: multiply; }
+[data-theme="dark"] .pt-edge { mix-blend-mode: screen; }
+.pt-edge > i { position: absolute; inset: 0; }
+.pt-edge > i::before {
+    content: ''; position: absolute; left: 50%; top: 50%; width: 170vmax; height: 170vmax; margin: -85vmax 0 0 -85vmax;
+    background: conic-gradient(from 0deg, var(--edge-a), var(--edge-b), var(--edge-c), var(--edge-a), var(--edge-b), var(--edge-c), var(--edge-a));
+    animation: pt-spin var(--edge-spin) linear infinite;
+}
+.pt-edge > .line {
+    --m: 5px;
+    -webkit-mask-image: linear-gradient(to right, #000 var(--m), transparent var(--m) calc(100% - var(--m)), #000 calc(100% - var(--m))),
+                        linear-gradient(to bottom, #000 var(--m), transparent var(--m) calc(100% - var(--m)), #000 calc(100% - var(--m)));
+            mask-image: linear-gradient(to right, #000 var(--m), transparent var(--m) calc(100% - var(--m)), #000 calc(100% - var(--m))),
+                        linear-gradient(to bottom, #000 var(--m), transparent var(--m) calc(100% - var(--m)), #000 calc(100% - var(--m)));
+}
+.pt-edge > .glow {
+    -webkit-mask-image: linear-gradient(to right, #000, transparent var(--edge-w) calc(100% - var(--edge-w)), #000),
+                        linear-gradient(to bottom, #000, transparent var(--edge-w) calc(100% - var(--edge-w)), #000);
+            mask-image: linear-gradient(to right, #000, transparent var(--edge-w) calc(100% - var(--edge-w)), #000),
+                        linear-gradient(to bottom, #000, transparent var(--edge-w) calc(100% - var(--edge-w)), #000);
+    animation: pt-breathe 1s ease-in-out infinite;
+}
+.pt-edge > .glow::before { animation-direction: reverse; animation-duration: calc(var(--edge-spin) * 1.7); }
+.pt-edge > .flash { background: radial-gradient(closest-side, transparent 35%, var(--edge-a)); animation: pt-flash 1.4s ease-out both; }
+.pt-edge > .flash::before { display: none; }
+@keyframes pt-spin { to { transform: rotate(1turn); } }
+@keyframes pt-breathe { 0%, 100% { opacity: .5; } 50% { opacity: 1; } }
+@keyframes pt-flash { 0% { opacity: 0; } 10% { opacity: .8; } 100% { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+    .pt-edge > i::before, .pt-edge > .glow, .pt-edge > .flash, .pt-rest-digits, .pt-pulse-ring { animation: none !important; }
+}
 
 .ring-progress { transform: rotate(-90deg); }
 .no-scrollbar::-webkit-scrollbar { display: none; }

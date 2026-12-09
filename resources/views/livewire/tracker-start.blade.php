@@ -18,12 +18,12 @@
         <p class="eyebrow mb-3">1 · Session</p>
         <div class="-mx-1 flex snap-x gap-2 overflow-x-auto px-1 pb-1 no-scrollbar">
             @foreach ($options as $o)
-                <button type="button" wire:click="$set('planId', {{ $o->id }})" class="snap-start shrink-0 rounded-xl border px-3.5 py-2.5 text-left transition {{ $planId === $o->id ? 'border-brand bg-brand/10' : 'border-line bg-base' }}">
+                <button type="button" wire:click="$set('planId', {{ $o->id }})" class="snap-start shrink-0 rounded-xl border px-3.5 py-2.5 text-left transition {{ $planId === $o->id ? 'border-brand bg-brand/10' : 'border-line bg-sunken' }}">
                     <p class="text-[11px] uppercase tracking-wider {{ $planId === $o->id ? 'text-brand' : 'text-mute' }}">{{ $o->date->isSameDay($today) ? 'Today' : $o->date->format('D j M') }}</p>
                     <p class="whitespace-nowrap text-sm font-semibold">{{ $o->title }}</p>
                 </button>
             @endforeach
-            <button type="button" wire:click="$set('planId', null)" class="snap-start shrink-0 rounded-xl border px-3.5 py-2.5 text-left {{ $planId === null ? 'border-brand bg-brand/10' : 'border-line bg-base' }}">
+            <button type="button" wire:click="$set('planId', null)" class="snap-start shrink-0 rounded-xl border px-3.5 py-2.5 text-left {{ $planId === null ? 'border-brand bg-brand/10' : 'border-line bg-sunken' }}">
                 <p class="text-[11px] uppercase tracking-wider text-mute">Anything</p><p class="whitespace-nowrap text-sm font-semibold">Freestyle</p>
             </button>
         </div>
@@ -55,7 +55,7 @@
         <p class="eyebrow mb-3">2 · Where are you training?</p>
         <div class="flex flex-wrap gap-2">
             @foreach ($gyms as $g)
-                <button type="button" wire:click="$set('gymId', {{ $g->id }})" class="rounded-xl border px-3.5 h-10 text-sm font-medium {{ $gymId === $g->id ? 'border-brand bg-brand/10 text-brand' : 'border-line bg-base text-dim' }}">
+                <button type="button" wire:click="$set('gymId', {{ $g->id }})" class="rounded-xl border px-3.5 h-10 text-sm font-medium {{ $gymId === $g->id ? 'border-brand bg-brand/10 text-brand' : 'border-line bg-sunken text-dim' }}">
                     <x-icon name="pin" class="-ml-0.5 mr-1 inline size-4" />{{ $g->name }}
                 </button>
             @endforeach

@@ -58,7 +58,7 @@
         @endif
 
         {{-- Single shot with the camera --}}
-        <details class="group rounded-xl border border-line bg-base">
+        <details class="group rounded-xl border border-line bg-sunken">
             <summary class="flex cursor-pointer list-none items-center justify-between px-3.5 py-3 text-sm font-medium">
                 <span class="flex items-center gap-2"><x-icon name="camera" class="size-4 text-mute" /> Take one photo with the camera</span>
                 <x-icon name="chevron-down" class="size-4 text-mute transition group-open:rotate-180" />
@@ -98,7 +98,7 @@
         <section class="card card-pad">
             <div class="mb-3 flex items-center justify-between gap-3">
                 <p class="eyebrow">Compare</p>
-                <div class="flex rounded-lg border border-line bg-base p-0.5 text-xs font-medium">
+                <div class="flex rounded-lg border border-line bg-sunken p-0.5 text-xs font-medium">
                     <button type="button" wire:click="$set('compareMode', 'any')" class="rounded-md px-2.5 py-1 {{ $compareMode === 'any' ? 'bg-card text-fg shadow-sm' : 'text-mute' }}">Any dates</button>
                     <button type="button" wire:click="$set('compareMode', 'matched')" class="rounded-md px-2.5 py-1 {{ $compareMode === 'matched' ? 'bg-card text-fg shadow-sm' : 'text-mute' }}">Like-for-like</button>
                 </div>
@@ -176,11 +176,11 @@
                                 <p class="text-xs text-dim">Drag to move, pinch or scroll to zoom, twist with two fingers to rotate. Line up the shoulders, hips and feet using the grid.</p>
                                 <div class="flex flex-wrap items-center gap-2 text-xs font-medium">
                                     <span class="text-mute">Move</span>
-                                    <div class="flex rounded-lg border border-line bg-base p-0.5">
+                                    <div class="flex rounded-lg border border-line bg-sunken p-0.5">
                                         <button type="button" @click="moving = 'a'" class="rounded-md px-2.5 py-1" :class="moving === 'a' ? 'bg-card text-fg shadow-sm' : 'text-mute'">{{ $a->date->format('j M') }}</button>
                                         <button type="button" @click="moving = 'b'" class="rounded-md px-2.5 py-1" :class="moving === 'b' ? 'bg-card text-fg shadow-sm' : 'text-mute'">{{ $b->date->format('j M') }}</button>
                                     </div>
-                                    <div class="ml-auto flex rounded-lg border border-line bg-base p-0.5">
+                                    <div class="ml-auto flex rounded-lg border border-line bg-sunken p-0.5">
                                         <button type="button" @click="view = 'ghost'" class="rounded-md px-2.5 py-1" :class="view === 'ghost' ? 'bg-card text-fg shadow-sm' : 'text-mute'">Overlay</button>
                                         <button type="button" @click="view = 'diff'" class="rounded-md px-2.5 py-1" :class="view === 'diff' ? 'bg-card text-fg shadow-sm' : 'text-mute'">Difference</button>
                                     </div>
@@ -259,7 +259,7 @@
                             <div class="grid gap-2 sm:grid-cols-2">
                                 @foreach ($an->regions as $r)
                                     {{-- Claude may leave out optional fields (notes, change) over MCP. --}}
-                                    <div class="rounded-lg bg-base p-2.5" wire:key="an-{{ $an->id }}-r-{{ $loop->index }}">
+                                    <div class="rounded-lg bg-sunken p-2.5" wire:key="an-{{ $an->id }}-r-{{ $loop->index }}">
                                         <div class="flex items-center justify-between"><span class="font-medium capitalize text-fg">{{ $r['region'] ?? '' }}</span>
                                             <span class="flex items-center gap-2"><span class="text-[10px] uppercase {{ ($r['change'] ?? '') === 'improved' ? 'text-mint' : (($r['change'] ?? '') === 'regressed' ? 'text-rose' : 'text-mute') }}">{{ $r['change'] ?? '' }}</span>@isset($r['score'])<span class="num text-lg text-fg">{{ $r['score'] }}/10</span>@endisset</span></div>
                                         <div class="bar mt-1.5 h-1.5"><span style="width: {{ ($r['score'] ?? 0) * 10 }}%" class="!bg-violet"></span></div>

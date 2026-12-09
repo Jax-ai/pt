@@ -102,7 +102,8 @@ export class Stage {
     /**
      * Draws a demo at time t into ctx (w × h device pixels).
      * @param {{ def: object, props: Array, build?: string, primary: string[], secondary: string[] }} demo
-     * @param {{ yaw: number, pitch: number, at: number[], fit: number[], zoom?: number }} cam
+     * pan [x, y] moves the view right / up, in heights of the view before the user zoomed (userZoom 1).
+     * @param {{ yaw: number, pitch: number, at: number[], fit: number[], zoom?: number, userZoom?: number, pan?: number[] }} cam
      */
     draw(ctx, w, h, demo, t, cam) {
         const st = demo.def.timeline.at(t);
@@ -138,13 +139,20 @@ export class Stage {
         const fit = cam.fit ?? [2, 2];
         const dist = Math.max(fit[1] / 2 / tanH, fit[0] / 2 / (tanH * aspect)) / (cam.zoom ?? 1);
         // Travelling motions (walking lunges, carries) move the camera with the lifter: pose.view offsets it.
-        const at = new Vector3(...cam.at).add(new Vector3(...(st.pose.view ?? [0, 0, 0])));
+        const base = new Vector3(...cam.at).add(new Vector3(...(st.pose.view ?? [0, 0, 0])));
         const yaw = cam.yaw * RAD, pitch = cam.pitch * RAD;
+        // Panning (full-screen inspection) slides the look-at point across the screen plane; the lights stay put.
+        const at = base.clone();
+        if (cam.pan) {
+            const span = 2 * dist * (cam.userZoom ?? 1) * tanH;
+            at.addScaledVector(new Vector3(Math.cos(yaw), 0, -Math.sin(yaw)), cam.pan[0] * span)
+                .addScaledVector(new Vector3(-Math.sin(pitch) * Math.sin(yaw), Math.cos(pitch), -Math.sin(pitch) * Math.cos(yaw)), cam.pan[1] * span);
+        }
         this.camera.position.set(at.x + dist * Math.sin(yaw) * Math.cos(pitch), at.y + dist * Math.sin(pitch), at.z + dist * Math.cos(yaw) * Math.cos(pitch));
         this.camera.lookAt(at);
-        this.lights.position.set(at.x, 0, at.z);
+        this.lights.position.set(base.x, 0, base.z);
         this.lights.rotation.y = yaw;
-        this.key.target.position.set(0, at.y * 0.6, 0);
+        this.key.target.position.set(0, base.y * 0.6, 0);
 
         const r = this.renderer;
         const cw = r.domElement.width, ch = r.domElement.height;

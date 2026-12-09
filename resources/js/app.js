@@ -53,18 +53,26 @@ window.ptChart = (canvas, build) => {
 
 /* ── Feedback: vibration + a short beep (rest timer done) ─────────────────── */
 let audioCtx;
+const tone = (freq, delay = 0, length = 0.18, volume = 0.3) => {
+    audioCtx ??= new (window.AudioContext || window.webkitAudioContext)();
+    const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+    o.frequency.value = freq; o.connect(g); g.connect(audioCtx.destination);
+    const t = audioCtx.currentTime + delay;
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(volume, t + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + length);
+    o.start(t); o.stop(t + length + 0.02);
+};
 window.ptBeep = (times = 2) => {
     try {
         navigator.vibrate?.([200, 100, 200]);
-        audioCtx ??= new (window.AudioContext || window.webkitAudioContext)();
-        for (let i = 0; i < times; i++) {
-            const o = audioCtx.createOscillator(), g = audioCtx.createGain();
-            o.frequency.value = 880; o.connect(g); g.connect(audioCtx.destination);
-            const t = audioCtx.currentTime + i * 0.25;
-            g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.3, t + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.18);
-            o.start(t); o.stop(t + 0.2);
-        }
+        for (let i = 0; i < times; i++) tone(880, i * 0.25);
     } catch (e) { /* audio blocked until first tap */ }
+};
+/** The softer 3-2-1 blip before the rest timer's go beep. */
+window.ptTick = () => {
+    try {
+        navigator.vibrate?.(30);
+        tone(660, 0, 0.09, 0.15);
+    } catch (e) {}
 };
 document.addEventListener('pointerdown', () => { try { audioCtx ??= new (window.AudioContext || window.webkitAudioContext)(); audioCtx.resume?.(); } catch (e) {} }, { once: true });
 
@@ -92,22 +100,85 @@ document.addEventListener('alpine:init', () => {
         get text() { if (!this.start) return '0:00'; const s = Math.max(0, Math.floor((this.now - this.start) / 1000)); const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), ss = s % 60; return (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + String(ss).padStart(2, '0'); },
     }));
 
-    Alpine.data('restTimer', (endIso, totalSec) => ({
-        end: endIso ? Date.parse(endIso) : null, total: totalSec || 90, now: Date.now(), t: null, fired: false,
+    /*
+     * Rest countdown from a server timestamp (or a local one when offline). Phases: rest → ready (last 10 s) →
+     * go (time to lift), which stays up for opts.hold seconds or until dismissed. opts.key names one rest across
+     * Livewire re-renders, so minimising or dismissing it sticks when the component is rebuilt.
+     */
+    Alpine.data('restTimer', (endIso, totalSec, opts = {}) => ({
+        end: endIso ? Date.parse(endIso) : null, total: totalSec || 90, now: Date.now(), t: null, fired: false, ticked: null,
+        key: opts.key ? String(opts.key) : null, hold: (opts.hold ?? 5) * 1000, mini: false, dismissed: false, waking: false,
         init() {
+            this.mini = this.remembered('pt.restMini');
+            this.dismissed = this.remembered('pt.restDone');
             this.tick();
-            this.t = setInterval(() => this.tick(), 250);
+            this.t = setInterval(() => this.tick(), 200);
         },
-        destroy() { clearInterval(this.t); },
+        destroy() { clearInterval(this.t); this.release(); },
+        /** Keeps the screen on while a rest runs (the phone is often on the floor), unless the athlete already does. */
+        keepAwake() { if (!this.waking && !window.ptWake.active) { this.waking = true; window.ptWake.on(); } },
+        release() {
+            if (!this.waking) return;
+            this.waking = false;
+            if (localStorage.getItem('pt.wake') !== '1') window.ptWake.off();
+        },
+        remembered(name) { try { return !!this.key && sessionStorage.getItem(name) === this.key; } catch { return false; } },
+        remember(name, on) { try { on && this.key ? sessionStorage.setItem(name, this.key) : sessionStorage.removeItem(name); } catch {} },
         tick() {
             this.now = Date.now() + window.ptClock.offset;
-            if (this.end && !this.fired && this.left <= 0) { this.fired = true; window.ptBeep(3); }
+            if (this.running) this.keepAwake(); else this.release();
+            if (!this.end || this.dismissed) return;
+            const left = this.left;
+            if (left >= 1 && left <= 3 && this.ticked !== left) { this.ticked = left; window.ptTick(); }
+            // Beep only when it happens live, not when the page reopens after the rest is over.
+            if (!this.fired && left <= 0) { this.fired = true; if (this.now - this.end < 2000) window.ptBeep(3); }
+        },
+        /** Starts a rest on the phone (offline: the server can't start one until the set syncs). */
+        startLocal(seconds, from) {
+            this.total = seconds; this.end = from + window.ptClock.offset + seconds * 1000;
+            this.key = 'local-' + from; this.fired = false; this.ticked = null; this.dismissed = false; this.mini = false;
         },
         get left() { return this.end ? Math.ceil((this.end - this.now) / 1000) : 0; },
-        get running() { return this.end && this.left > -5; },
-        get pct() { return this.end ? Math.max(0, Math.min(1, this.left / this.total)) : 0; },
+        get running() { return !!this.end && !this.dismissed && this.now - this.end < this.hold; },
+        get phase() { return this.left <= 0 ? 'go' : this.left <= 10 ? 'ready' : 'rest'; },
+        get pct() { return this.end ? Math.max(0, Math.min(1, (this.end - this.now) / 1000 / this.total)) : 0; },
         get text() { const s = Math.max(0, this.left); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); },
+        get totalText() { return Math.floor(this.total / 60) + ':' + String(this.total % 60).padStart(2, '0'); },
+        adjust(seconds) {
+            if (!this.end) return;
+            this.end += seconds * 1000;
+            if (this.left > 0) { this.fired = false; this.ticked = null; }
+        },
+        toggleMini() { this.mini = !this.mini; this.remember('pt.restMini', this.mini); },
+        dismiss() { this.dismissed = true; this.remember('pt.restDone', true); },
     }));
+
+    /* x-repeat="expr": runs on a tap, and keeps running while the button is held (the weight and rep steppers). */
+    Alpine.directive('repeat', (el, { expression }, { evaluateLater, cleanup }) => {
+        const run = evaluateLater(expression);
+        let timer = null, held = false;
+        const stop = () => { clearTimeout(timer); clearInterval(timer); timer = null; };
+        const down = (e) => {
+            if (e.button > 0) return;
+            held = false; stop();
+            timer = setTimeout(() => { held = true; run(); timer = setInterval(run, 90); }, 420);
+        };
+        // A held press already ran: swallow the click that ends it. Keyboard activation is a plain click.
+        const click = () => { if (held) { held = false; return; } run(); };
+        const noMenu = (e) => e.preventDefault();
+        const ends = ['pointerup', 'pointerleave', 'pointercancel'];
+        el.addEventListener('pointerdown', down);
+        ends.forEach((t) => el.addEventListener(t, stop));
+        el.addEventListener('click', click);
+        el.addEventListener('contextmenu', noMenu);
+        cleanup(() => {
+            stop();
+            el.removeEventListener('pointerdown', down);
+            ends.forEach((t) => el.removeEventListener(t, stop));
+            el.removeEventListener('click', click);
+            el.removeEventListener('contextmenu', noMenu);
+        });
+    });
 
     /* Compresses photos on the phone before upload (fast on mobile data, respects EXIF rotation). */
     /*

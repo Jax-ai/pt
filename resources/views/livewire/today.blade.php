@@ -24,7 +24,7 @@
             <h2 class="mt-3 text-2xl font-semibold">{{ $workout->title }}</h2>
             <p class="mt-1 text-sm text-dim">{{ $workout->focus }} @if($workout->duration)· {{ $workout->duration }}@endif</p>
             @if ($workout->notes)
-                <div class="mt-4 rounded-xl bg-base p-3.5 text-sm leading-relaxed text-dim">{!! nl2br(e($workout->notes)) !!}</div>
+                <div class="mt-4 rounded-xl bg-sunken p-3.5 text-sm leading-relaxed text-dim">{!! nl2br(e($workout->notes)) !!}</div>
             @endif
             @if ($phase?->notes && ! $phase->is_deload)
                 <p class="mt-3 text-xs leading-relaxed text-mute">{{ $phase->notes }}</p>

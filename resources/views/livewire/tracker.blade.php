@@ -83,7 +83,7 @@
             </div>
 
             @if (! $timed)
-                <div class="mx-4 mb-3 space-y-1.5 rounded-xl bg-base p-3 text-sm">
+                <div class="mx-4 mb-3 space-y-1.5 rounded-xl bg-sunken p-3 text-sm">
                     @if ($sg['weight'])
                         <div class="flex items-center justify-between gap-2"><span class="text-dim">Suggested</span><span class="num text-lg">{{ Format::kg($sg['weight']) }} <span class="text-xs text-mute">{{ $ex->loadLabel() }}</span></span></div>
                     @endif
@@ -109,9 +109,16 @@
             @if ($stressed)<p class="mx-4 mb-3 text-xs text-amber">{{ $jointNames }} rule: up to {{ $painLimit }}/10 is OK if gone by tomorrow. More than that → swap it this week.</p>@endif
 
             {{-- Sets --}}
-            <div class="border-t border-line">
-                <div class="grid grid-cols-[2rem_1fr_1fr_auto] items-center gap-2 px-4 pt-3 text-[10px] uppercase tracking-wider text-mute">
-                    <span>Set</span><span>{{ $dur ? 'Minutes' : ($timed ? 'Seconds' : $ex->loadLabel()) }}</span><span>{{ $timed ? '' : 'Reps' }}</span><span class="w-12"></span>
+            @php
+                $repTarget = $current->rep_min && $current->rep_max && $current->rep_min !== $current->rep_max ? $current->rep_min.'–'.$current->rep_max : ($current->rep_max ?? $current->rep_min);
+                preg_match_all('/\d+/', (string) $current->target_rir, $rirDigits);
+                $rirTarget = $rirDigits[0] ? [min(array_map('intval', $rirDigits[0])), max(array_map('intval', $rirDigits[0]))] : null;
+                $weightLabel = $ex->load_type === 'bodyweight' ? 'Added weight' : 'Weight';
+            @endphp
+            <div class="border-t border-line pb-2">
+                <div class="flex items-baseline justify-between gap-2 px-4 pb-1 pt-3.5">
+                    <p class="eyebrow">Sets</p>
+                    <p class="text-xs text-dim">{{ $current->sets->count() }} of {{ $current->target_sets }} logged</p>
                 </div>
                 @for ($n = 1; $n <= $current->target_sets; $n++)
                     @php
@@ -125,8 +132,9 @@
                             'reps' => $log?->reps ?? $prevLog?->reps ?? $lastSet?->reps ?? $current->rep_max ?? $current->rep_min,
                             'secs' => $log?->duration_seconds ?? ($dur ? ($current->minutes_min ?? 20) * 60 : ($current->seconds ?? 45)),
                             'rir' => $log?->rir ?? null, 'fail' => (bool) $log?->is_failure, 'step' => in_array($ex->load_type, ['dumbbell', 'kettlebell'], true) ? 2 : 2.5,
-                            'rest' => $current->rest_seconds ?? $ex->defaultRest(), 'superset' => (bool) $current->superset,
+                            'rest' => $current->rest_seconds ?? $ex->defaultRest(), 'superset' => (bool) $current->superset, 'rirTarget' => $rirTarget,
                         ];
+                        $lastText = $lastSet ? ($timed ? ($dur ? round($lastSet->duration_seconds / 60).' min' : $lastSet->duration_seconds.' s') : Format::kg($lastSet->weight).' × '.$lastSet->reps) : null;
                     @endphp
                     <div wire:key="set-{{ $current->id }}-{{ $n }}-{{ $log?->updated_at?->timestamp ?? 'new' }}"
                          x-data="{ ...@js($cfg), editing: @js($firstOpen), queued: false,
@@ -143,6 +151,12 @@
                                 if (full) { this.rir = d.rir ?? null; this.fail = !!d.is_failure; }
                             },
                             get mins() { return Math.round(this.secs / 60) },
+                            get summary() { return this.timed ? (this.dur ? this.mins + ' min' : this.secs + ' s') : (parseFloat(this.weight) || 0) + ' × ' + (parseInt(this.reps) || 0) },
+                            get effort() {
+                                if (this.fail) return 'Failed a rep';
+                                return this.rir === null ? 'Optional' : ['Nothing left', '1 more rep', '2 more reps', '3 more reps', '4 or more – easy'][this.rir] ?? '';
+                            },
+                            inTarget(v) { return !!this.rirTarget && v >= this.rirTarget[0] && v <= this.rirTarget[1] },
                             stepW(d) { this.weight = Math.max(0, Math.round(((parseFloat(this.weight) || 0) + d) * 100) / 100) },
                             stepR(d) { this.reps = Math.max(0, (parseInt(this.reps) || 0) + d) },
                             stepS(d) { this.secs = Math.max(0, (parseInt(this.secs) || 0) + d) },
@@ -151,21 +165,26 @@
                                 const data = { weight: this.timed ? null : this.weight, reps: this.timed ? null : this.reps, rir: this.fail ? 0 : this.rir, is_failure: this.fail, duration_seconds: this.timed ? this.secs : null };
                                 const isNew = !this.logged, savedAt = Date.now();
                                 this.logged = true; this.editing = false; this.queued = true; navigator.vibrate?.(25);
-                                this.$dispatch('pt-set-saved', { se: this.se, n: this.n, data });
+                                this.$dispatch('pt-set-saved', { se: this.se, n: this.n, data, isNew });
                                 await ptQueue.push({ se: this.se, n: this.n, data });
                                 this.queued = !!ptQueue.find(this.se, this.n);
                                 if (this.queued && isNew && !this.superset && this.rest > 0) this.$dispatch('pt-rest-local', { seconds: this.rest, from: savedAt });
                             } }"
                          x-on:pt-set-saved.window="if ($event.detail.se === se && $event.detail.n === n - 1 && !logged) { fill($event.detail.data); editing = true }"
                          x-on:pt-queue.window="queued = logged && !!ptQueue.find(se, n)"
-                         class="border-b border-line/60 px-4 py-2.5 last:border-0" :class="editing && 'bg-raise/50'">
-                        {{-- Compact (logged / not active) --}}
-                        <button type="button" x-show="!editing" x-on:click="editing = true" class="grid w-full grid-cols-[2rem_1fr_1fr_auto] items-center gap-2 text-left">
-                            <span class="num text-lg" :class="logged ? 'text-brand' : 'text-mute'">{{ $n }}</span>
-                            <span class="num text-xl" :class="!logged && 'text-mute'" x-text="timed ? (dur ? mins + ' min' : secs + ' s') : (weight ?? '–')"></span>
-                            <span class="num text-xl" :class="!logged && 'text-mute'"><span x-show="!timed" x-text="reps ?? '–'"></span><span x-show="!timed && logged && rir !== null && !fail" class="ml-1 text-xs text-mute" x-text="'@' + rir"></span><span x-show="fail" class="ml-1 text-xs text-rose">failed</span></span>
-                            <span class="grid size-10 place-items-center rounded-xl" :title="queued ? 'Saved on this phone – waiting to sync' : ''"
-                                  :class="logged ? (queued && !$store.net.syncing ? 'bg-amber/20 text-amber' : 'bg-brand/15 text-brand') : 'bg-base text-mute'">
+                         class="px-3 py-1">
+                        {{-- Compact (logged / still to do) --}}
+                        <button type="button" x-show="!editing" x-on:click="editing = true" class="flex w-full items-center gap-3 rounded-xl px-1 py-2 text-left active:bg-raise">
+                            <span class="grid size-9 shrink-0 place-items-center rounded-full num text-lg"
+                                  :class="logged ? (queued && !$store.net.syncing ? 'bg-amber/15 text-amber' : 'bg-brand text-brand-ink') : 'border-2 border-dashed border-line-2 text-dim'">{{ $n }}</span>
+                            <span class="min-w-0 flex-1 truncate num text-2xl" :class="!logged && 'text-mute'">
+                                <template x-if="timed"><span x-text="dur ? mins + ' min' : secs + ' s'"></span></template>
+                                <template x-if="!timed"><span><span x-text="weight ?? '–'"></span><span class="font-sans text-xs"> kg</span><span class="mx-1.5 text-base text-mute">×</span><span x-text="reps ?? '–'"></span></span></template>
+                                <span x-show="!timed && logged && rir !== null && !fail" class="ml-1 font-sans text-xs text-dim" x-text="(rir >= 4 ? '4+' : rir) + ' left'"></span>
+                                <span x-show="fail" class="ml-1 font-sans text-xs font-semibold text-rose">failed</span>
+                            </span>
+                            <span class="grid size-10 shrink-0 place-items-center rounded-xl" :title="queued ? 'Saved on this phone – waiting to sync' : ''"
+                                  :class="logged ? (queued && !$store.net.syncing ? 'bg-amber/15 text-amber' : 'bg-brand/10 text-brand') : 'bg-raise text-fg'">
                                 <template x-if="logged && !queued"><x-icon name="check" class="size-5" /></template>
                                 <template x-if="queued && $store.net.syncing"><x-icon name="check" class="size-5 animate-pulse opacity-60" /></template>
                                 <template x-if="queued && !$store.net.syncing"><x-icon name="clock" class="size-5" /></template>
@@ -173,36 +192,63 @@
                             </span>
                         </button>
 
-                        {{-- Entry --}}
-                        <div x-show="editing" x-cloak class="space-y-3">
-                            <div class="flex items-center justify-between"><span class="text-xs font-semibold uppercase tracking-wider text-dim">Set {{ $n }}</span>
-                                @if ($log)<button type="button" wire:click="unlogSet({{ $current->id }}, {{ $n }})" wire:confirm="Delete set {{ $n }}?" class="text-xs text-rose">Delete</button>@endif</div>
+                        {{-- Entry: one big, labelled control per value, then a single Log button that says what it saves. --}}
+                        <div x-show="editing" x-cloak class="my-1 space-y-4 rounded-2xl border-2 border-brand/50 bg-sunken p-3.5">
+                            <div class="flex items-baseline justify-between gap-2">
+                                <p class="text-base font-semibold">Set {{ $n }} <span class="text-sm font-normal text-dim">of {{ $current->target_sets }}</span></p>
+                                @if ($lastText)<p class="text-xs text-dim">Last time <span class="num ml-0.5 text-base text-fg">{{ $lastText }}</span></p>@endif
+                            </div>
                             <template x-if="!timed">
-                                <div class="grid grid-cols-2 gap-2">
-                                    <div class="stepper h-14"><button type="button" x-on:click="stepW(-step)">−</button><input type="number" inputmode="decimal" step="0.25" x-model="weight" aria-label="Weight"><button type="button" x-on:click="stepW(step)">+</button></div>
-                                    <div class="stepper h-14"><button type="button" x-on:click="stepR(-1)">−</button><input type="number" inputmode="numeric" x-model="reps" aria-label="Reps"><button type="button" x-on:click="stepR(1)">+</button></div>
+                                <div class="space-y-3.5">
+                                    <div>
+                                        <div class="mb-1.5 flex items-baseline justify-between text-xs"><span class="font-semibold uppercase tracking-wider text-dim">{{ $weightLabel }}</span><span class="text-dim">{{ $ex->loadLabel() }} · hold ± to jump</span></div>
+                                        <div class="stepper-lg">
+                                            <button type="button" x-repeat="stepW(-step)" aria-label="Less weight">−</button>
+                                            <input type="number" inputmode="decimal" step="0.25" x-model="weight" placeholder="0" x-on:focus="$event.target.select()" aria-label="{{ $weightLabel }} ({{ $ex->loadLabel() }})">
+                                            <button type="button" x-repeat="stepW(step)" aria-label="More weight">+</button>
+                                        </div>
+                                    </div>
+                                    <div>
+                                        <div class="mb-1.5 flex items-baseline justify-between text-xs"><span class="font-semibold uppercase tracking-wider text-dim">Reps</span>@if ($repTarget)<span class="text-dim">target {{ $repTarget }}</span>@endif</div>
+                                        <div class="stepper-lg">
+                                            <button type="button" x-repeat="stepR(-1)" aria-label="One rep fewer">−</button>
+                                            <input type="number" inputmode="numeric" x-model="reps" placeholder="0" x-on:focus="$event.target.select()" aria-label="Reps">
+                                            <button type="button" x-repeat="stepR(1)" aria-label="One rep more">+</button>
+                                        </div>
+                                    </div>
+                                    <div>
+                                        <div class="mb-1.5 flex items-baseline justify-between gap-2 text-xs"><span class="font-semibold uppercase tracking-wider text-dim">Reps left in the tank</span><span class="font-semibold" :class="fail ? 'text-rose' : (rir === null ? 'text-mute' : 'text-brand')" x-text="effort"></span></div>
+                                        <div class="grid grid-cols-6 gap-1.5">
+                                            <template x-for="v in [0,1,2,3,4]" :key="v">
+                                                <button type="button" x-on:click="rir = rir === v && !fail ? null : v; fail = false" class="relative h-12 rounded-lg border num text-xl"
+                                                        :class="rir === v && !fail ? 'border-brand bg-brand text-brand-ink' : 'border-line-2 bg-card text-fg'" :aria-pressed="rir === v && !fail">
+                                                    <span x-text="v === 4 ? '4+' : v"></span>
+                                                    <span x-show="inTarget(v)" class="absolute inset-x-3 bottom-1.5 h-0.5 rounded-full" :class="rir === v && !fail ? 'bg-brand-ink/70' : 'bg-brand'"></span>
+                                                </button>
+                                            </template>
+                                            <button type="button" x-on:click="fail = !fail" class="h-12 rounded-lg border text-xs font-semibold" :class="fail ? 'border-rose bg-rose text-white' : 'border-line-2 bg-card text-fg'" :aria-pressed="fail">Fail</button>
+                                        </div>
+                                        @if ($rirTarget)<p class="mt-1.5 text-[11px] text-dim">Underlined: your target today ({{ $current->target_rir }} left)</p>@endif
+                                    </div>
                                 </div>
                             </template>
                             <template x-if="timed">
-                                <div class="stepper h-14"><button type="button" x-on:click="stepS(dur ? -300 : -5)">−</button>
-                                    <input type="number" inputmode="numeric" :value="dur ? mins : secs" x-on:input="secs = dur ? $event.target.value * 60 : $event.target.value" aria-label="Duration">
-                                    <button type="button" x-on:click="stepS(dur ? 300 : 5)">+</button></div>
-                            </template>
-                            <template x-if="!timed">
                                 <div>
-                                    <p class="mb-1.5 text-[11px] text-mute">Reps left in the tank (RIR)</p>
-                                    <div class="grid grid-cols-6 gap-1.5">
-                                        <template x-for="v in [0,1,2,3,4]" :key="v">
-                                            <button type="button" x-on:click="rir = v; fail = false" class="h-10 rounded-lg border num text-lg" :class="rir === v && !fail ? 'border-brand bg-brand/15 text-brand' : 'border-line bg-base text-dim'" x-text="v === 4 ? '4+' : v"></button>
-                                        </template>
-                                        <button type="button" x-on:click="fail = !fail" class="h-10 rounded-lg border text-xs font-semibold" :class="fail ? 'border-rose bg-rose/15 text-rose' : 'border-line bg-base text-dim'">Fail</button>
+                                    <div class="mb-1.5 flex items-baseline justify-between text-xs"><span class="font-semibold uppercase tracking-wider text-dim">{{ $dur ? 'Minutes' : 'Seconds' }}</span><span class="text-dim">hold ± to jump</span></div>
+                                    <div class="stepper-lg">
+                                        <button type="button" x-repeat="stepS(dur ? -300 : -5)" aria-label="Less time">−</button>
+                                        <input type="number" inputmode="numeric" :value="dur ? mins : secs" x-on:input="secs = dur ? $event.target.value * 60 : $event.target.value" x-on:focus="$event.target.select()" aria-label="Duration">
+                                        <button type="button" x-repeat="stepS(dur ? 300 : 5)" aria-label="More time">+</button>
                                     </div>
                                 </div>
                             </template>
                             <div class="flex gap-2">
-                                <button type="button" x-on:click="save()" class="btn-primary h-12 flex-1 text-base"><x-icon name="check" class="size-5" /> <span x-text="logged ? 'Update set' : 'Log set'"></span></button>
-                                <button type="button" x-show="logged" x-on:click="editing = false" class="btn-ghost h-12">Cancel</button>
+                                <button type="button" x-on:click="save()" class="btn-primary h-14 flex-1 text-base">
+                                    <x-icon name="check" class="size-5" /> <span x-text="logged ? 'Update set' : 'Log set {{ $n }}'"></span><span class="num text-lg font-normal opacity-85" x-text="'· ' + summary"></span>
+                                </button>
+                                <button type="button" x-show="logged" x-on:click="editing = false" class="btn-ghost h-14">Cancel</button>
                             </div>
+                            @if ($log)<button type="button" wire:click="unlogSet({{ $current->id }}, {{ $n }})" wire:confirm="Delete set {{ $n }}?" class="w-full text-center text-xs font-semibold text-rose">Delete this set</button>@endif
                         </div>
                     </div>
                 @endfor
@@ -217,8 +263,8 @@
             @endif
 
             <div class="grid grid-cols-4 gap-px border-t border-line bg-line">
-                <button type="button" wire:click="addSet({{ $current->id }})" class="flex flex-col items-center gap-1 bg-card py-3 text-xs text-dim active:bg-raise"><x-icon name="plus" class="size-5" />Set</button>
-                <button type="button" wire:click="removeSet({{ $current->id }})" class="flex flex-col items-center gap-1 bg-card py-3 text-xs text-dim active:bg-raise"><x-icon name="minus" class="size-5" />Set</button>
+                <button type="button" wire:click="addSet({{ $current->id }})" class="flex flex-col items-center gap-1 bg-card py-3 text-xs text-dim active:bg-raise"><x-icon name="plus" class="size-5" />Add set</button>
+                <button type="button" wire:click="removeSet({{ $current->id }})" class="flex flex-col items-center gap-1 bg-card py-3 text-xs text-dim active:bg-raise"><x-icon name="minus" class="size-5" />Remove set</button>
                 <button type="button" x-on:click="open('replace', {{ $current->id }})" class="flex flex-col items-center gap-1 bg-card py-3 text-xs text-dim active:bg-raise"><x-icon name="swap" class="size-5" />Swap</button>
                 <button type="button" x-on:click="open('skip', {{ $current->id }})" class="flex flex-col items-center gap-1 bg-card py-3 text-xs text-dim active:bg-raise"><x-icon name="skip" class="size-5" />Skip</button>
             </div>
@@ -278,37 +324,33 @@
         </div>
     </section>
 
-    {{-- Rest timer --}}
-    @if ($session->rest_ends_at && $session->rest_ends_at->gt(now()->subSeconds(5)))
-        @php $total = max(1, (int) $session->rest_started_at?->diffInSeconds($session->rest_ends_at)); @endphp
-        <div wire:key="rest-{{ $session->rest_ends_at->timestamp }}" x-data="restTimer('{{ $session->rest_ends_at->toIso8601String() }}', {{ $total }})" x-show="running"
-             class="fixed inset-x-3 bottom-24 z-40 mx-auto max-w-md lg:bottom-6">
-            <div class="overflow-hidden rounded-2xl border border-line-2 bg-raise/95 shadow-2xl shadow-black/60 backdrop-blur">
-                <div class="h-1 bg-base"><div class="h-full bg-brand transition-all duration-300" :style="'width:' + (pct * 100) + '%'"></div></div>
-                <div class="flex items-center gap-3 px-4 py-3">
-                    <div class="flex-1"><p class="text-[10px] uppercase tracking-wider text-mute" x-text="left > 0 ? 'Rest' : 'Go!'"></p><p class="num text-4xl leading-none" :class="left <= 10 ? 'text-brand' : ''" x-text="text"></p></div>
-                    <button type="button" wire:click="adjustRest(-15)" class="btn-ghost h-11 px-3 text-sm">−15</button>
-                    <button type="button" wire:click="adjustRest(30)" class="btn-ghost h-11 px-3 text-sm">+30</button>
-                    <button type="button" wire:click="skipRest" class="btn-primary h-11 px-4 text-sm">Skip</button>
-                </div>
-            </div>
-        </div>
+    {{-- Rest timer: the "GO" signal stays up for a minute after the rest ends, until the next set or a tap. --}}
+    @if ($session->rest_ends_at && $session->rest_ends_at->gt(now()->subSeconds(60)))
+        @php
+            $total = max(1, (int) $session->rest_started_at?->diffInSeconds($session->rest_ends_at));
+            $nextUp = null;
+            if ($current) {
+                $nextBlock = $blocks->first(fn ($b) => $b['items']->contains('id', $current->id));
+                $lastLogged = $current->sets->sortByDesc('set_number')->first();
+                $nextUp = [
+                    'name' => $current->exercise->name,
+                    'label' => $nextBlock['superset'] ? $nextBlock['members']->search(fn ($m) => $m->id === $current->id) : null,
+                    'set' => min($current->sets->count() + 1, $current->target_sets),
+                    'of' => $current->target_sets,
+                    'hint' => match (true) {
+                        $lastLogged?->reps === null => null,
+                        $lastLogged->weight === null => $lastLogged->reps.' reps',
+                        default => Format::kg($lastLogged->weight).' kg × '.$lastLogged->reps,
+                    },
+                ];
+            }
+        @endphp
+        <x-rest-timer wire:key="rest-{{ $session->rest_ends_at->timestamp }}" :end="$session->rest_ends_at" :total="$total"
+                      :rest-key="$session->rest_started_at?->timestamp ?? $session->rest_ends_at->timestamp" :next="$nextUp" />
     @else
         {{-- Offline: the server can't start the rest timer, so the phone runs one until the set syncs. --}}
-        <div wire:key="rest-local" x-data="restTimer(null, 90)" x-show="running" x-cloak
-             x-on:pt-rest-local.window="total = $event.detail.seconds; end = $event.detail.from + window.ptClock.offset + total * 1000; fired = false"
-             x-on:pt-synced.window="end = null"
-             class="fixed inset-x-3 bottom-24 z-40 mx-auto max-w-md lg:bottom-6">
-            <div class="overflow-hidden rounded-2xl border border-line-2 bg-raise/95 shadow-2xl shadow-black/60 backdrop-blur">
-                <div class="h-1 bg-base"><div class="h-full bg-brand transition-all duration-300" :style="'width:' + (pct * 100) + '%'"></div></div>
-                <div class="flex items-center gap-3 px-4 py-3">
-                    <div class="flex-1"><p class="text-[10px] uppercase tracking-wider text-mute" x-text="left > 0 ? 'Rest · offline' : 'Go!'"></p><p class="num text-4xl leading-none" :class="left <= 10 ? 'text-brand' : ''" x-text="text"></p></div>
-                    <button type="button" x-on:click="end -= 15000" class="btn-ghost h-11 px-3 text-sm">−15</button>
-                    <button type="button" x-on:click="end += 30000" class="btn-ghost h-11 px-3 text-sm">+30</button>
-                    <button type="button" x-on:click="end = null" class="btn-primary h-11 px-4 text-sm">Skip</button>
-                </div>
-            </div>
-        </div>
+        <x-rest-timer wire:key="rest-local" local
+                      x-on:pt-rest-local.window="startLocal($event.detail.seconds, $event.detail.from)" x-on:pt-synced.window="end = null" />
     @endif
 
     {{-- Sheets: replace / skip / add --}}
@@ -326,7 +368,7 @@
                         <p class="label">Why?</p>
                         <div class="flex flex-wrap gap-2">
                             @foreach ($reasons as $k => $label)
-                                <button type="button" x-on:click="reason = '{{ $k }}'" class="rounded-xl border px-3 h-9 text-sm" :class="reason === '{{ $k }}' ? 'border-brand bg-brand/10 text-brand' : 'border-line bg-base text-dim'">{{ $label }}</button>
+                                <button type="button" x-on:click="reason = '{{ $k }}'" class="rounded-xl border px-3 h-9 text-sm" :class="reason === '{{ $k }}' ? 'border-brand bg-brand/10 text-brand' : 'border-line bg-sunken text-dim'">{{ $label }}</button>
                             @endforeach
                         </div>
                         <textarea x-model="notes" rows="2" placeholder="Details for Claude (optional): which machine, what hurt, how busy…" class="field mt-3 text-sm"></textarea>
@@ -346,7 +388,7 @@
                                 <div class="mb-4 space-y-2">
                                     @foreach ($alts as $alt)
                                         @php $miss = $gym ? $gym->missingFor($alt) : []; @endphp
-                                        <button type="button" :disabled="!reason" x-on:click="$wire.replace({{ $se->id }}, {{ $alt->id }}, reason, notes); close()" class="flex w-full items-center gap-3 rounded-xl border border-line bg-base p-2.5 text-left disabled:opacity-40">
+                                        <button type="button" :disabled="!reason" x-on:click="$wire.replace({{ $se->id }}, {{ $alt->id }}, reason, notes); close()" class="flex w-full items-center gap-3 rounded-xl border border-line bg-sunken p-2.5 text-left disabled:opacity-40">
                                             <x-demo :exercise="$alt" class="size-12 shrink-0 rounded-lg" />
                                             <div class="min-w-0 flex-1"><p class="truncate text-sm font-medium">{{ $alt->name }}</p>
                                                 <p class="text-xs {{ $miss ? 'text-amber' : 'text-mute' }}">{{ $miss ? 'Not listed here: '.implode(', ', $miss) : $alt->muscleLabel() }}</p></div>
@@ -364,7 +406,7 @@
                         @foreach ($searchResults as $r)
                             <button type="button" wire:key="sr-{{ $r->id }}" :disabled="sheet === 'replace' && !reason"
                                     x-on:click="sheet === 'add' ? $wire.addExercise({{ $r->id }}) : $wire.replace(sheetSe, {{ $r->id }}, reason, notes); close()"
-                                    class="flex w-full items-center gap-3 rounded-xl border border-line bg-base p-2.5 text-left disabled:opacity-40">
+                                    class="flex w-full items-center gap-3 rounded-xl border border-line bg-sunken p-2.5 text-left disabled:opacity-40">
                                 <x-demo :exercise="$r" class="size-12 shrink-0 rounded-lg" />
                                 <div class="min-w-0 flex-1"><p class="truncate text-sm font-medium">{{ $r->name }}</p><p class="text-xs text-mute">{{ $r->muscleLabel() }}</p></div>
                             </button>
@@ -385,13 +427,13 @@
                 <p class="label mt-4">How hard was it overall?</p>
                 <div class="grid grid-cols-5 gap-2">
                     <template x-for="(l, v) in ['Easy', 'Moderate', 'Hard', 'Very hard', 'Max']" :key="v">
-                        <button type="button" x-on:click="rating = v + 1" class="h-12 rounded-xl border text-xs" :class="rating === v + 1 ? 'border-brand bg-brand/10 text-brand' : 'border-line bg-base text-dim'" x-text="l"></button>
+                        <button type="button" x-on:click="rating = v + 1" class="h-12 rounded-xl border text-xs" :class="rating === v + 1 ? 'border-brand bg-brand/10 text-brand' : 'border-line bg-sunken text-dim'" x-text="l"></button>
                     </template>
                 </div>
                 <p class="label mt-4">Energy</p>
                 <div class="grid grid-cols-5 gap-2">
                     <template x-for="v in [1,2,3,4,5]" :key="v">
-                        <button type="button" x-on:click="energy = v" class="h-11 rounded-xl border num text-lg" :class="energy === v ? 'border-brand bg-brand/10 text-brand' : 'border-line bg-base text-dim'" x-text="v"></button>
+                        <button type="button" x-on:click="energy = v" class="h-11 rounded-xl border num text-lg" :class="energy === v ? 'border-brand bg-brand/10 text-brand' : 'border-line bg-sunken text-dim'" x-text="v"></button>
                     </template>
                 </div>
                 @if ($painLabel)

@@ -22,7 +22,7 @@
                 <p class="label">Goal</p>
                 <div class="grid gap-2 sm:grid-cols-2">
                     @foreach ($goals as $goal)
-                        <label wire:key="goal-{{ $goal->value }}" class="flex cursor-pointer gap-3 rounded-xl border p-3 has-[:checked]:border-brand has-[:checked]:bg-brand/10 border-line bg-base">
+                        <label wire:key="goal-{{ $goal->value }}" class="flex cursor-pointer gap-3 rounded-xl border p-3 has-[:checked]:border-brand has-[:checked]:bg-brand/10 border-line bg-sunken">
                             <input type="radio" wire:model="profile.goal" value="{{ $goal->value }}" class="mt-1 size-4 accent-brand">
                             <span><span class="block text-sm font-medium">{{ $goal->label() }}</span><span class="block text-xs text-dim">{{ $goal->description() }}</span></span>
                         </label>
@@ -47,7 +47,7 @@
         <div><p class="font-semibold">Injuries & limitations</p>
             <p class="text-sm text-dim">Add a joint that needs care (after surgery or an injury). Exercises that load it get a pain check while you train, and Claude plans around it: lighter loads, swaps, or avoiding a lift.</p></div>
         @foreach ($limitations as $i => $l)
-            <div wire:key="limitation-{{ $i }}" class="space-y-3 rounded-xl border border-line bg-base p-3.5">
+            <div wire:key="limitation-{{ $i }}" class="space-y-3 rounded-xl border border-line bg-sunken p-3.5">
                 <div class="grid grid-cols-2 gap-3 sm:grid-cols-3">
                     <div><label class="label" for="l-joint-{{ $i }}">Joint</label>
                         <select id="l-joint-{{ $i }}" wire:model="limitations.{{ $i }}.joint" class="field">@foreach ($joints as $value => $label)<option value="{{ $value }}">{{ $label }}</option>@endforeach</select></div>
@@ -163,7 +163,7 @@
                     <button type="button" x-on:click="copy(@js($cmd), 'b')" class="btn-ghost shrink-0"><span x-text="copied === 'b' ? 'Copied' : 'Copy'"></span></button></div>
             </div>
         @endif
-        <div class="rounded-xl bg-base p-3.5 text-sm text-dim">
+        <div class="rounded-xl bg-sunken p-3.5 text-sm text-dim">
             <p class="font-semibold text-fg">Things to ask Claude</p>
             <ul class="mt-2 list-disc space-y-1 pl-5">
                 @unless ($athlete->hasProgram())<li>“Read my body scan and photos, then build my program.”</li>@endunless

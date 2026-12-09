@@ -93,7 +93,7 @@
             <section class="card card-pad">
                 <div class="mb-2 flex items-center justify-between gap-3">
                     <p class="eyebrow" x-text="colors === 'balance' ? 'Proportions vs ' + tier.short : 'Size vs ' + tier.short"></p>
-                    <div class="inline-flex rounded-md border border-line bg-base p-0.5 text-[11px] font-semibold">
+                    <div class="inline-flex rounded-md border border-line bg-sunken p-0.5 text-[11px] font-semibold">
                         <button type="button" x-on:click="colors = colors === 'balance' ? 'balance' : 'size'" :class="colors !== 'balance' ? 'bg-fg text-ink' : 'text-dim'" class="h-6 rounded px-2">Size</button>
                         <button type="button" x-on:click="colors = 'balance'" :class="colors === 'balance' ? 'bg-fg text-ink' : 'text-dim'" class="h-6 rounded px-2">Proportion</button>
                     </div>

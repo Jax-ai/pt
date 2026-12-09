@@ -48,7 +48,7 @@
                 <button wire:click="edit({{ $latest->id }})" class="btn-quiet h-9 text-xs"><x-icon name="edit" class="size-4" /> Edit</button></div>
             <div class="grid grid-cols-2 gap-2 sm:grid-cols-4">
                 @foreach (['weight' => 'Weight', 'body_fat_pct' => 'Body fat', 'smm' => 'Muscle (SMM)', 'ffm' => 'Fat-free', 'fat_mass' => 'Fat mass', 'phase_angle' => 'Phase angle', 'bmr' => 'BMR', 'tbw' => 'Body water'] as $k => $l)
-                    <div class="rounded-xl bg-base p-3"><p class="text-[11px] uppercase tracking-wider text-mute">{{ $l }}</p>
+                    <div class="rounded-xl bg-sunken p-3"><p class="text-[11px] uppercase tracking-wider text-mute">{{ $l }}</p>
                         <p class="num text-2xl">{{ $latest->{$k} !== null ? Format::kg($latest->{$k}) : '–' }}<span class="ml-0.5 text-sm text-mute">{{ $fields[$k][1] }}</span></p>
                         @if (($analysis['previous'] ?? null) && in_array($k, ['weight', 'smm', 'ffm', 'fat_mass', 'body_fat_pct']))
                             @php $dk = ['weight' => 'weight', 'smm' => 'smm', 'ffm' => 'ffm', 'fat_mass' => 'fat', 'body_fat_pct' => 'bf_pct'][$k]; $dv = $analysis['previous'][$dk]; @endphp
@@ -65,7 +65,7 @@
             @foreach ($analysis['flags'] as $f)<div class="flex gap-2 rounded-xl border border-amber/30 bg-amber/10 p-3 text-sm text-amber"><x-icon name="alert" class="mt-0.5 size-4 shrink-0" />{{ $f }}</div>@endforeach
             <div class="grid gap-3 sm:grid-cols-2">
                 @foreach ($analysis['insights'] as $in)
-                    <div class="rounded-xl bg-base p-3.5">
+                    <div class="rounded-xl bg-sunken p-3.5">
                         <div class="flex items-center justify-between"><span class="text-sm font-medium">{{ $in['label'] }}</span><span class="num text-xl {{ $in['status'] === 'good' ? 'text-mint' : ($in['status'] === 'warn' ? 'text-amber' : 'text-fg') }}">{{ $in['value'] }}</span></div>
                         <p class="mt-1 text-xs leading-relaxed text-dim">{{ $in['text'] }}</p>
                     </div>
@@ -75,7 +75,7 @@
                 <p class="label">{{ $athlete->hasProgram() ? 'Day-'.$athlete->program_days.' targets' : 'Targets' }}</p>
                 <div class="grid grid-cols-2 gap-2 sm:grid-cols-4">
                     @foreach ($analysis['targets'] as $t)
-                        <div class="rounded-xl border p-3 {{ $t['status'] === 'hit' ? 'border-mint/30 bg-mint/5' : 'border-line bg-base' }}">
+                        <div class="rounded-xl border p-3 {{ $t['status'] === 'hit' ? 'border-mint/30 bg-mint/5' : 'border-line bg-sunken' }}">
                             <p class="text-[11px] uppercase tracking-wider text-mute">{{ $t['label'] }}</p>
                             <p class="num text-xl">{{ Format::kg($t['value']) }}</p><p class="text-xs text-mute">target {{ $t['min'] !== null && $t['max'] !== null ? Format::kg($t['min']).'–'.Format::kg($t['max']) : ($t['min'] !== null ? '≥ '.Format::kg($t['min']) : '≤ '.Format::kg($t['max'])) }}</p>
                         </div>

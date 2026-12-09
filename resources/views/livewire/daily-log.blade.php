@@ -11,7 +11,7 @@
             @endforeach
         </div>
         @foreach (['energy' => 'Energy', 'soreness' => 'Soreness'] as $k => $l)
-            <div><p class="label">{{ $l }}</p><div class="grid grid-cols-5 gap-2">@for ($v = 1; $v <= 5; $v++)<button type="button" wire:click="$set('f.{{ $k }}', {{ $v }})" class="h-10 rounded-xl border num text-lg {{ (int) ($f[$k] ?? 0) === $v ? 'border-brand bg-brand/10 text-brand' : 'border-line bg-base text-dim' }}">{{ $v }}</button>@endfor</div></div>
+            <div><p class="label">{{ $l }}</p><div class="grid grid-cols-5 gap-2">@for ($v = 1; $v <= 5; $v++)<button type="button" wire:click="$set('f.{{ $k }}', {{ $v }})" class="h-10 rounded-xl border num text-lg {{ (int) ($f[$k] ?? 0) === $v ? 'border-brand bg-brand/10 text-brand' : 'border-line bg-sunken text-dim' }}">{{ $v }}</button>@endfor</div></div>
         @endforeach
         @if ($athlete->painLabel())
             <div x-data="{ k: @entangle('f.pain') }"><div class="flex justify-between"><span class="label">{{ $athlete->painLabel() }}</span><span class="num text-base" :class="k > {{ $athlete->painLimit() }} && 'text-rose'" x-text="(k ?? 0) + '/10'"></span></div><input type="range" min="0" max="10" x-model.number="k" class="w-full accent-brand"></div>

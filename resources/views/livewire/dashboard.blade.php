@@ -103,7 +103,7 @@
                 @endif
             </div>
             @if ($tomorrow && ! $active)
-                <div class="flex items-center justify-between border-t border-line bg-base/50 px-5 py-3 text-sm">
+                <div class="flex items-center justify-between border-t border-line bg-sunken/50 px-5 py-3 text-sm">
                     <span class="text-mute">Tomorrow</span><span class="text-dim">{{ $tomorrow->title }}</span>
                 </div>
             @endif
@@ -183,7 +183,7 @@
                     <div class="mb-3 flex items-center justify-between"><p class="eyebrow">Today's nutrition</p><span class="text-xs text-mute">{{ $nutrition->reason }}</span></div>
                     <div class="grid grid-cols-4 gap-2 text-center">
                         @foreach ([['kcal', number_format($nutrition->calories), 'text-brand'], ['protein', $nutrition->protein_min.'–'.$nutrition->protein_max.'g', 'text-sky'], ['carbs', $nutrition->carbs.'g', 'text-amber'], ['fat', $nutrition->fat_min.'–'.$nutrition->fat_max.'g', 'text-violet']] as [$l, $v, $c])
-                            <div class="rounded-xl bg-base p-2.5"><p class="num text-xl {{ $c }}">{{ $v }}</p><p class="text-[11px] uppercase tracking-wider text-mute">{{ $l }}</p></div>
+                            <div class="rounded-xl bg-sunken p-2.5"><p class="num text-xl {{ $c }}">{{ $v }}</p><p class="text-[11px] uppercase tracking-wider text-mute">{{ $l }}</p></div>
                         @endforeach
                     </div>
                     <p class="mt-3 text-xs text-dim">3–4 L water · 7–9 h sleep{{ $athlete->goalEnum() === \App\Support\Goal::LeanBulk ? ' · 5 g creatine' : '' }} · {{ $athlete->goalEnum()->direction() < 0 ? '8–10k' : '7–9k' }} steps</p>
@@ -194,9 +194,9 @@
             <section class="card card-pad">
                 <p class="eyebrow mb-3">Consistency</p>
                 <div class="grid grid-cols-3 gap-2 text-center">
-                    <div class="rounded-xl bg-base p-3"><p class="num text-3xl">{{ $adherence['streak'] }}</p><p class="text-[11px] uppercase tracking-wider text-mute">Day streak</p></div>
-                    <div class="rounded-xl bg-base p-3"><p class="num text-3xl">{{ $adherence['rate'] !== null ? $adherence['rate'].'%' : '–' }}</p><p class="text-[11px] uppercase tracking-wider text-mute">Adherence</p></div>
-                    <div class="rounded-xl bg-base p-3"><p class="num text-3xl">{{ $adherence['sessions_total'] }}</p><p class="text-[11px] uppercase tracking-wider text-mute">Sessions</p></div>
+                    <div class="rounded-xl bg-sunken p-3"><p class="num text-3xl">{{ $adherence['streak'] }}</p><p class="text-[11px] uppercase tracking-wider text-mute">Day streak</p></div>
+                    <div class="rounded-xl bg-sunken p-3"><p class="num text-3xl">{{ $adherence['rate'] !== null ? $adherence['rate'].'%' : '–' }}</p><p class="text-[11px] uppercase tracking-wider text-mute">Adherence</p></div>
+                    <div class="rounded-xl bg-sunken p-3"><p class="num text-3xl">{{ $adherence['sessions_total'] }}</p><p class="text-[11px] uppercase tracking-wider text-mute">Sessions</p></div>
                 </div>
             </section>
         </div>
@@ -238,7 +238,7 @@
         <div class="mb-3 flex items-center gap-2"><x-icon name="sparkles" class="size-4 text-violet" /><p class="eyebrow">Coach notes from Claude</p></div>
         <div class="space-y-4">
             @forelse ($notes as $note)
-                <article class="rounded-xl bg-base p-4" x-data="{ open: false }">
+                <article class="rounded-xl bg-sunken p-4" x-data="{ open: false }">
                     <div class="flex items-start justify-between gap-3">
                         <h3 class="font-semibold">{{ $note->title }}</h3>
                         <span class="shrink-0 text-xs text-mute">{{ $note->date->format('j M') }}</span>

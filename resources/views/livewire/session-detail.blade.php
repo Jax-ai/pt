@@ -48,7 +48,7 @@
                     <div class="grid grid-cols-2 gap-2 sm:grid-cols-4">
                         @foreach ([['Calories', '≈ '.$stravaPreview['calories'].' kcal'], ['Time', \App\Support\Format::duration($stravaPreview['elapsed_seconds'])],
                             ['Active', \App\Support\Format::duration($stravaPreview['active_seconds'])], ['Sets', $stravaPreview['set_count']]] as [$label, $value])
-                            <div class="rounded-xl bg-base p-3" wire:key="sp-{{ $label }}"><p class="eyebrow">{{ $label }}</p><p class="num mt-1 text-2xl">{{ $value }}</p></div>
+                            <div class="rounded-xl bg-sunken p-3" wire:key="sp-{{ $label }}"><p class="eyebrow">{{ $label }}</p><p class="num mt-1 text-2xl">{{ $value }}</p></div>
                         @endforeach
                     </div>
                     @if ($stravaPreview['muscles'])
