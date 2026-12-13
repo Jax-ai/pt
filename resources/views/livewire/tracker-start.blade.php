@@ -80,7 +80,7 @@
     <section class="card card-pad">
         <p class="eyebrow mb-3">3 · Body weight today</p>
         <div class="flex items-center gap-3">
-            <input type="number" step="0.05" inputmode="decimal" wire:model="bodyweight" placeholder="e.g. 73.2" class="field num text-2xl">
+            <input type="text" inputmode="decimal" wire:model="bodyweight" placeholder="e.g. 73.2" class="field num text-2xl">
             <span class="text-mute">kg</span>
         </div>
         <p class="mt-2 text-xs text-mute">Morning weight after the toilet, before food. Leave blank if you've already eaten.</p>

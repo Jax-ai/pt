@@ -16,7 +16,7 @@
                 <div><label class="label" for="p-sex">Sex</label>
                     <select id="p-sex" wire:model="profile.sex" class="field"><option value="">–</option>@foreach ($sexes as $value => $label)<option value="{{ $value }}">{{ $label }}</option>@endforeach</select></div>
                 <div><label class="label" for="p-birth">Birth date</label><input id="p-birth" type="date" wire:model="profile.birth_date" class="field"></div>
-                <div><label class="label" for="p-height">Height (cm)</label><input id="p-height" type="number" step="0.5" inputmode="decimal" wire:model="profile.height_cm" class="field num text-lg"></div>
+                <div><label class="label" for="p-height">Height (cm)</label><input id="p-height" type="text" inputmode="decimal" wire:model="profile.height_cm" class="field num text-lg"></div>
             </div>
             <div>
                 <p class="label">Goal</p>
@@ -30,11 +30,11 @@
                 </div>
             </div>
             <div class="grid gap-3 sm:grid-cols-2">
-                <div><label class="label" for="p-start">Start weight (kg)</label><input id="p-start" type="number" step="0.05" inputmode="decimal" wire:model="profile.start_weight" class="field num text-lg"></div>
-                <div><label class="label" for="p-rate">Weekly change (kg/week)</label><input id="p-rate" type="number" step="0.05" inputmode="decimal" wire:model="profile.weekly_rate" placeholder="Goal default" class="field num text-lg">
+                <div><label class="label" for="p-start">Start weight (kg)</label><input id="p-start" type="text" inputmode="decimal" wire:model="profile.start_weight" class="field num text-lg"></div>
+                <div><label class="label" for="p-rate">Weekly change (kg/week)</label><input id="p-rate" type="text" inputmode="decimal" wire:model="profile.weekly_rate" placeholder="Goal default" class="field num text-lg">
                     <p class="mt-1 text-xs text-mute">Negative to lose, e.g. −0.4. Leave empty for your goal's default.</p></div>
-                <div><label class="label" for="p-tmin">Target weight from (kg)</label><input id="p-tmin" type="number" step="0.5" inputmode="decimal" wire:model="profile.target_weight_min" class="field num text-lg"></div>
-                <div><label class="label" for="p-tmax">to (kg)</label><input id="p-tmax" type="number" step="0.5" inputmode="decimal" wire:model="profile.target_weight_max" class="field num text-lg"></div>
+                <div><label class="label" for="p-tmin">Target weight from (kg)</label><input id="p-tmin" type="text" inputmode="decimal" wire:model="profile.target_weight_min" class="field num text-lg"></div>
+                <div><label class="label" for="p-tmax">to (kg)</label><input id="p-tmax" type="text" inputmode="decimal" wire:model="profile.target_weight_max" class="field num text-lg"></div>
             </div>
             @foreach (['name', 'sex', 'birth_date', 'height_cm', 'goal', 'weekly_rate', 'start_weight', 'target_weight_min', 'target_weight_max'] as $field)
                 @error('profile.'.$field)<p class="text-xs text-rose">{{ $message }}</p>@enderror

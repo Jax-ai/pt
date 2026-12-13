@@ -33,7 +33,7 @@
             <div class="grid grid-cols-2 gap-3 sm:grid-cols-3">
                 <div class="col-span-2 sm:col-span-1"><label class="label">Date</label><input type="date" wire:model="form.date" class="field"></div>
                 @foreach ($fields as $k => [$label, $unit])
-                    <div><label class="label">{{ $label }} {{ $unit ? '('.$unit.')' : '' }}</label><input type="number" step="any" inputmode="decimal" wire:model="form.{{ $k }}" class="field num text-lg"></div>
+                    <div><label class="label">{{ $label }} {{ $unit ? '('.$unit.')' : '' }}</label><input type="text" inputmode="decimal" wire:model="form.{{ $k }}" class="field num text-lg"></div>
                 @endforeach
             </div>
             <textarea wire:model="form.notes" rows="2" placeholder="Conditions: time, fasted, after toilet, creatine…" class="field text-sm"></textarea>

@@ -7,7 +7,7 @@
     <form wire:submit="save" class="card card-pad space-y-4">
         <div class="grid grid-cols-2 gap-3 sm:grid-cols-3">
             @foreach (['weight' => ['Morning weight', 'kg', '0.05'], 'sleep_hours' => ['Sleep', 'h', '0.25'], 'water_liters' => ['Water', 'L', '0.25'], 'protein_g' => ['Protein', 'g', '1'], 'calories' => ['Calories', 'kcal', '1'], 'steps' => ['Steps', '', '1']] as $k => [$l, $u, $st])
-                <div><label class="label">{{ $l }} {{ $u ? '('.$u.')' : '' }}</label><input type="number" step="{{ $st }}" inputmode="decimal" wire:model="f.{{ $k }}" class="field num text-lg"></div>
+                <div><label class="label">{{ $l }} {{ $u ? '('.$u.')' : '' }}</label><input type="text" inputmode="decimal" wire:model="f.{{ $k }}" class="field num text-lg"></div>
             @endforeach
         </div>
         @foreach (['energy' => 'Energy', 'soreness' => 'Soreness'] as $k => $l)

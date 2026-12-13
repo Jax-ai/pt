@@ -84,9 +84,9 @@
         </details>
         <div class="divider"></div>
         <div class="grid grid-cols-2 gap-3 sm:grid-cols-5">
-            <div class="col-span-2 sm:col-span-1"><label class="label">Weight (kg)</label><input type="number" step="0.05" inputmode="decimal" wire:model="weight" class="field num text-lg"></div>
+            <div class="col-span-2 sm:col-span-1"><label class="label">Weight (kg)</label><input type="text" inputmode="decimal" wire:model="weight" class="field num text-lg"></div>
             @foreach (['waist' => 'Waist (navel)', 'chest' => 'Chest', 'arm' => 'Arm', 'thigh' => 'Thigh'] as $k => $l)
-                <div><label class="label">{{ $l }} cm</label><input type="number" step="0.1" inputmode="decimal" wire:model="m.{{ $k }}" class="field num text-lg"></div>
+                <div><label class="label">{{ $l }} cm</label><input type="text" inputmode="decimal" wire:model="m.{{ $k }}" class="field num text-lg"></div>
             @endforeach
         </div>
         <button wire:click="saveCheckin" class="btn-ghost w-full">Save weight & measurements</button>

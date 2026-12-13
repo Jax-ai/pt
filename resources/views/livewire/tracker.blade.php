@@ -204,7 +204,7 @@
                                         <div class="mb-1.5 flex items-baseline justify-between text-xs"><span class="font-semibold uppercase tracking-wider text-dim">{{ $weightLabel }}</span><span class="text-dim">{{ $ex->loadLabel() }} · hold ± to jump</span></div>
                                         <div class="stepper-lg">
                                             <button type="button" x-repeat="stepW(-step)" aria-label="Less weight">−</button>
-                                            <input type="number" inputmode="decimal" step="0.25" x-model="weight" placeholder="0" x-on:focus="$event.target.select()" aria-label="{{ $weightLabel }} ({{ $ex->loadLabel() }})">
+                                            <input type="text" inputmode="decimal" x-model="weight" placeholder="0" x-on:focus="$event.target.select()" aria-label="{{ $weightLabel }} ({{ $ex->loadLabel() }})">
                                             <button type="button" x-repeat="stepW(step)" aria-label="More weight">+</button>
                                         </div>
                                     </div>
@@ -319,7 +319,7 @@
         </div>
         <div class="mt-6 flex items-center justify-between px-1 text-xs text-mute">
             <label class="flex items-center gap-2">Body weight
-                <input type="number" step="0.05" inputmode="decimal" value="{{ $session->bodyweight }}" x-on:change="$wire.updateBodyweight($event.target.value)" class="field h-9 w-24 text-sm"> kg</label>
+                <input type="text" inputmode="decimal" value="{{ $session->bodyweight }}" x-on:change="$wire.updateBodyweight($event.target.value)" class="field h-9 w-24 text-sm"> kg</label>
             <button type="button" wire:click="abandon" wire:confirm="Discard this workout? Logged sets will be ignored." class="text-rose">Discard workout</button>
         </div>
     </section>

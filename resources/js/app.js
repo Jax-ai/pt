@@ -9,6 +9,19 @@ Chart.defaults.plugins.legend.display = false;
 Chart.defaults.maintainAspectRatio = false;
 Chart.defaults.animation.duration = 400;
 
+/* ── Decimal inputs: accept "72,5" or "72.5" ─────────────────────────────────
+ * iPhones in comma locales only offer "," on the decimal keypad, which a
+ * type=number field silently drops. Decimal fields are plain text inputs with
+ * inputmode=decimal; this turns a typed comma into a dot before Alpine or
+ * Livewire read the value (capture phase runs ahead of their listeners). */
+document.addEventListener('input', (e) => {
+    const el = e.target;
+    if (!(el instanceof HTMLInputElement) || el.inputMode !== 'decimal' || !el.value.includes(',')) return;
+    const caret = el.selectionStart;
+    el.value = el.value.replace(/,/g, '.');
+    el.setSelectionRange(caret, caret);
+}, true);
+
 /* ── Theme: system / light / dark ─────────────────────────────────────────── */
 const media = window.matchMedia('(prefers-color-scheme: dark)');
 const cssVar = (name) => getComputedStyle(document.documentElement).getPropertyValue('--c-' + name).trim();

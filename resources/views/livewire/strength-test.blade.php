@@ -66,7 +66,7 @@
             <div class="grid gap-3 sm:grid-cols-2">
                 <div><label class="label">Where</label>
                     <select wire:model="gymId" class="field"><option value="">–</option>@foreach ($gyms as $g)<option value="{{ $g->id }}">{{ $g->name }}</option>@endforeach</select></div>
-                <div><label class="label">Body weight (kg)</label><input type="number" step="0.05" inputmode="decimal" wire:model="bodyweight" class="field num text-xl"></div>
+                <div><label class="label">Body weight (kg)</label><input type="text" inputmode="decimal" wire:model="bodyweight" class="field num text-xl"></div>
             </div>
             <button wire:click="start" class="btn-primary btn-lg w-full"><x-icon name="play" class="size-5" /> Start strength test</button>
         </section>
@@ -126,7 +126,7 @@
                 <div class="space-y-4 border-t border-line p-4">
                     <div class="grid grid-cols-2 gap-3">
                         <div><p class="label">{{ $current->is_amrap ? 'Added weight (kg)' : 'Weight ('.$ex->loadLabel().')' }}</p>
-                            <div class="stepper h-14"><button type="button" x-on:click="w = Math.max(0, (+w || 0) - 2.5)">−</button><input type="number" step="0.25" inputmode="decimal" x-model.number="w"><button type="button" x-on:click="w = (+w || 0) + 2.5">+</button></div></div>
+                            <div class="stepper h-14"><button type="button" x-on:click="w = Math.max(0, (+w || 0) - 2.5)">−</button><input type="text" inputmode="decimal" x-model.number="w"><button type="button" x-on:click="w = (+w || 0) + 2.5">+</button></div></div>
                         <div><p class="label">Reps</p>
                             <div class="stepper h-14"><button type="button" x-on:click="r = Math.max(0, (+r || 0) - 1)">−</button><input type="number" inputmode="numeric" x-model.number="r"><button type="button" x-on:click="r = (+r || 0) + 1">+</button></div></div>
                     </div>

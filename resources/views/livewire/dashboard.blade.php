@@ -122,7 +122,7 @@
                 @endif
             </div>
             <form wire:submit="saveWeight" class="mt-4 flex gap-2">
-                <input type="number" step="0.05" inputmode="decimal" wire:model="weight" placeholder="Morning weight" class="field num text-xl">
+                <input type="text" inputmode="decimal" wire:model="weight" placeholder="Morning weight" class="field num text-xl">
                 <button class="btn-primary h-12 px-5">Log</button>
             </form>
             <p class="mt-3 text-xs leading-relaxed text-dim">{{ $advice['message'] }}</p>
