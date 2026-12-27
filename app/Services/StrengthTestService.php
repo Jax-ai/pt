@@ -7,6 +7,7 @@ use App\Models\Exercise;
 use App\Models\Gym;
 use App\Models\StrengthTest;
 use App\Models\StrengthTestEntry;
+use App\Support\Format;
 use App\Support\Strength;
 use Illuminate\Support\Facades\DB;
 
@@ -70,9 +71,11 @@ class StrengthTestService
         $advice = null;
         if (! $entry->is_amrap && $entry->rep_max && $reps > $entry->rep_max + 3 && $attemptNo < 2) {
             $retest = true;
-            $lo = Strength::roundNearest($weight * 1.05);
-            $hi = Strength::roundNearest($weight * 1.10);
-            $advice = "That was too light ({$reps} reps). Rest 3–4 min, then retest at {$lo}–{$hi} kg.";
+            $step = $entry->exercise->loadStep();
+            $lo = max(Strength::roundNearest($weight * 1.05, $step), $entry->exercise->availableWeight($weight + $step));
+            $hi = max(Strength::roundNearest($weight * 1.10, $step), $lo);
+            $range = $lo === $hi ? Format::kg($lo) : Format::kg($lo).'–'.Format::kg($hi);
+            $advice = "That was too light ({$reps} reps). Rest 3–4 min, then retest at {$range} kg.";
         }
         $athlete = $this->program->athlete();
         $stressed = $athlete->stressedJoints($entry->exercise);
@@ -84,11 +87,12 @@ class StrengthTestService
         }
 
         $test = $entry->test;
+        $next = null;
         if (! $retest) {
             $next = $test->entries()->where('status', 'pending')->orderBy('position')->first();
             $test->update(['current_entry_id' => $next?->id]);
         }
-        $test->update(['rest_ends_at' => now()->addSeconds($retest ? 210 : $entry->rest_seconds)]);
+        $test->update(['rest_ends_at' => $retest || $next ? now()->addSeconds($retest ? 210 : $entry->rest_seconds) : null]);
 
         return ['e1rm' => $e1rm, 'retest' => $retest, 'advice' => $advice];
     }
@@ -112,7 +116,7 @@ class StrengthTestService
 
             return 0;
         }
-        $count = $this->program->generate($from);
+        $count = $this->program->generate($from, keepCoachWeights: false);
         $test->update(['applied_at' => now()]);
 
         return $count;
@@ -126,13 +130,14 @@ class StrengthTestService
             if (! $e->best_e1rm) {
                 continue;
             }
+            $step = $e->exercise->loadStep();
             $rows[] = [
                 'exercise' => $e->exercise->name,
                 'e1rm' => $e->best_e1rm,
-                'x5' => Strength::workingWeight($e->best_e1rm, 5, 2),
-                'x8' => Strength::workingWeight($e->best_e1rm, 8, 2),
-                'x10' => Strength::workingWeight($e->best_e1rm, 10, 2),
-                'x12' => Strength::workingWeight($e->best_e1rm, 12, 2),
+                'x5' => Strength::workingWeight($e->best_e1rm, 5, 2, $step),
+                'x8' => Strength::workingWeight($e->best_e1rm, 8, 2, $step),
+                'x10' => Strength::workingWeight($e->best_e1rm, 10, 2, $step),
+                'x12' => Strength::workingWeight($e->best_e1rm, 12, 2, $step),
             ];
         }
 

@@ -28,7 +28,7 @@ class SetLimitations extends BaseTool
                 'pain_limit' => $schema->integer()->description('0–10, default 3'),
                 'notes' => $schema->string(),
                 'avoid' => $schema->array()->items($schema->string())->description('Exercise slugs'),
-                'caps' => $schema->object()->description('Exercise slug → max kg, e.g. {"dumbbell-bench-press": 12.5}'),
+                'caps' => $schema->object()->description('Exercise slug → max kg, e.g. {"dumbbell-bench-press": 12}'),
             ])),
             'reason' => $schema->string()->description('Saved as a coach note'),
         ];

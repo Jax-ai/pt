@@ -2,6 +2,7 @@ import Chart from 'chart.js/auto';
 import physiqueViewer from './physique/viewer.js';
 import './demo/register.js';
 import './pwa.js';
+import './refresh.js';
 
 window.Chart = Chart;
 Chart.defaults.font.family = 'Montserrat, ui-sans-serif, system-ui';

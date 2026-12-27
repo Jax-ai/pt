@@ -5,7 +5,7 @@ namespace App\Support;
 /**
  * The program's strength maths.
  *   e1RM = weight × (1 + (reps + RIR) / 30)
- *   working weight = e1RM ÷ (1 + (target reps + target RIR) / 30), rounded down to the nearest 2.5 kg
+ *   working weight = e1RM ÷ (1 + (target reps + target RIR) / 30), rounded down to the exercise's load step
  */
 class Strength
 {

@@ -7,8 +7,11 @@ use App\Models\DailyLog;
 use App\Models\Exercise;
 use App\Models\Gym;
 use App\Models\WorkoutSession;
+use App\Services\ProgramService;
 use App\Services\ProgressionService;
+use App\Services\WorkoutService;
 use Livewire\Livewire;
+use PHPUnit\Framework\Attributes\DataProvider;
 
 class TrackerTest extends PtTestCase
 {
@@ -91,10 +94,91 @@ class TrackerTest extends PtTestCase
 
         $up = $prog->suggest($ex, 5, 7, '2-3', null);
         $this->assertSame('up', $up['kind']);
-        $this->assertEquals(62.5, $up['weight']);
+        $this->assertEquals(65, $up['weight'], 'barbells go up a 2.5 kg plate per side');
 
         $hack = Exercise::where('slug', 'hack-squat')->first();
         $this->assertEquals(5.0, $hack->progressionStep());
+    }
+
+    /** @return array<string, array{string, float, float}> */
+    public static function plannedWeights(): array
+    {
+        return [
+            'dumbbell' => ['dumbbell-bench-press', 22.5, 22.0],
+            'barbell' => ['barbell-row', 62.5, 62.0],
+            'cable keeps half kilos' => ['cable-curl', 22.5, 22.5],
+        ];
+    }
+
+    #[DataProvider('plannedWeights')]
+    public function test_the_tracker_starts_with_the_planned_weight_and_reps_instead_of_the_last_workout(string $slug, float $planned, float $expected): void
+    {
+        $this->trainBefore($slug, 40, 6);
+        $plan = app(ProgramService::class)->setCustomWorkout('2026-12-01', ['title' => 'By Claude'], [['exercise' => $slug, 'sets' => 3, 'reps' => '10-12', 'weight' => $planned]]);
+        $this->assertSame($expected, $plan->exercises->first()->target_weight);
+
+        $c = Livewire::test(Tracker::class)->call('start');
+
+        $this->assertSame([[$expected, 12], [$expected, 12], [$expected, 12]], $this->prefilledSets($c->html()));
+        $c->assertSee('Going by your last workout');
+
+        // A weight changed during the workout carries over; the reps stay as planned.
+        $c->call('logSet', WorkoutSession::active()->exercises()->value('id'), 1, ['weight' => 18, 'reps' => 9]);
+        $this->assertSame([[18.0, 9], [18.0, 12], [$expected, 12]], $this->prefilledSets($c->html()));
+    }
+
+    public function test_a_plan_without_a_weight_falls_back_to_the_last_workout(): void
+    {
+        $this->trainBefore('dumbbell-bench-press', 22, 10);
+        app(ProgramService::class)->setCustomWorkout('2026-12-01', ['title' => 'By Claude'], [['exercise' => 'dumbbell-bench-press', 'sets' => 1, 'reps' => '8-12']]);
+
+        $c = Livewire::test(Tracker::class)->call('start');
+
+        $this->assertSame([[22.0, 12]], $this->prefilledSets($c->html()));
+    }
+
+    public function test_free_weight_suggestions_are_never_half_kilos(): void
+    {
+        $dumbbell = Exercise::where('slug', 'dumbbell-bench-press')->first();
+        $barbell = Exercise::where('slug', 'barbell-row')->first();
+        $progression = app(ProgressionService::class);
+        $this->trainBefore($dumbbell->slug, 22, 12);
+        $this->trainBefore($barbell->slug, 20, 5);
+
+        $this->assertEquals(24, $progression->suggest($dumbbell, 8, 12, '2', null)['weight'], 'top of the range: next dumbbell');
+        $this->assertEquals(20, $progression->suggest($dumbbell, 8, 12, '2', null, null, true)['weight'], 'deload: 24 kg − 10%, rounded down');
+        $this->assertEquals(20, $progression->suggest($dumbbell, 14, 16, '2', null)['weight'], 'below the range: lighter');
+        $this->assertEquals(15, $progression->suggest($barbell, 8, 12, '2', null)['weight'], 'below the range: at least one step');
+    }
+
+    public function test_no_rest_starts_after_the_last_set_of_the_workout(): void
+    {
+        app(ProgramService::class)->setCustomWorkout('2026-12-01', ['title' => 'Short'], [['exercise' => 'cable-curl', 'sets' => 2, 'reps' => '10', 'weight' => 20]]);
+        $c = Livewire::test(Tracker::class)->call('start');
+        $session = WorkoutSession::active();
+        $curl = $session->exercises()->first();
+
+        $c->call('logSet', $curl->id, 1, ['weight' => 20, 'reps' => 10]);
+        $this->assertNotNull($session->fresh()->rest_ends_at);
+
+        $c->call('logSet', $curl->id, 2, ['weight' => 20, 'reps' => 10])->assertSee('All exercises done');
+        $this->assertNull($session->fresh()->rest_ends_at, 'also ends the rest that was still running');
+    }
+
+    public function test_skipping_the_last_open_exercise_ends_the_rest(): void
+    {
+        app(ProgramService::class)->setCustomWorkout('2026-12-01', ['title' => 'Short'], [
+            ['exercise' => 'cable-curl', 'sets' => 1, 'reps' => '10'], ['exercise' => 'face-pull', 'sets' => 1, 'reps' => '15'],
+        ]);
+        $c = Livewire::test(Tracker::class)->call('start');
+        $session = WorkoutSession::active();
+        [$curl, $facePull] = $session->exercises()->orderBy('position')->get()->all();
+        $c->call('logSet', $curl->id, 1, ['weight' => 20, 'reps' => 10]);
+        $this->assertNotNull($session->fresh()->rest_ends_at);
+
+        $c->call('skip', $facePull->id, 'time', null);
+
+        $this->assertNull($session->fresh()->rest_ends_at);
     }
 
     public function test_superset_alternates_and_returns_to_the_first_exercise_after_each_round(): void
@@ -144,5 +228,28 @@ class TrackerTest extends PtTestCase
         Livewire::test(Tracker::class)->call('start');
         Livewire::test(Tracker::class)->call('start');
         $this->assertSame(1, WorkoutSession::where('status', 'active')->count());
+    }
+
+    /** A finished freestyle workout with one set of this exercise. */
+    private function trainBefore(string $slug, float $weight, int $reps): void
+    {
+        $workouts = app(WorkoutService::class);
+        $session = $workouts->start(null, null, null, 'Before');
+        $exercise = $workouts->addExercise($session, Exercise::where('slug', $slug)->firstOrFail(), 1);
+        $workouts->logSet($exercise, 1, ['weight' => $weight, 'reps' => $reps]);
+        $workouts->finish($session->fresh(), []);
+        $this->travel(1)->minutes();
+    }
+
+    /** @return list<array{float, int}> weight and reps each set row starts with */
+    private function prefilledSets(string $html): array
+    {
+        preg_match_all('/JSON\.parse\(\'(.*?)\'\)/', html_entity_decode($html), $matches);
+
+        return collect($matches[1])
+            ->map(fn (string $js): mixed => json_decode(json_decode('"'.$js.'"'), true))
+            ->filter(fn (mixed $config): bool => isset($config['se'], $config['n']))
+            ->map(fn (array $config): array => [(float) $config['weight'], $config['reps']])
+            ->values()->all();
     }
 }

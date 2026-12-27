@@ -12,7 +12,7 @@ use Laravel\Mcp\Request;
 use Laravel\Mcp\Response;
 use Laravel\Mcp\Server\Attributes\Description;
 
-#[Description('Permanently change (or add) one day of the athlete\'s 7-day split. cycle_day 1 is the program start\'s weekday; see get_program split for the current days. Sets are "as listed" sets; phase set modes adjust them. Then rebuilds upcoming non-custom days from regenerate_from (default today). To restructure the whole program use set_program.')]
+#[Description('Permanently change (or add) one day of the athlete\'s 7-day split. cycle_day 1 is the program start\'s weekday; see get_program split for the current days. Sets are "as listed" sets; phase set modes adjust them. Then rebuilds upcoming non-custom days from regenerate_from (default today). Weights are not part of the split: set them afterwards with set_target_weights (weights already set stay on exercises that keep their rep range). To restructure the whole program use set_program.')]
 class UpdateTemplate extends BaseTool
 {
     protected string $name = 'update_template';
@@ -64,6 +64,6 @@ class UpdateTemplate extends BaseTool
             CoachNote::create(['date' => $p->today(), 'type' => 'program_change', 'title' => 'Split change: '.$t->fresh()->name, 'body' => $request->get('reason')]);
         }
 
-        return $this->json(['saved' => true, 'regenerated_days' => $n]);
+        return $this->json(['saved' => true, 'regenerated_days' => $n] + $this->missingWeights());
     }
 }

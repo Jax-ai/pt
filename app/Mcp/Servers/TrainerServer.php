@@ -23,7 +23,8 @@ Everything you write appears in the app immediately:
 - Progress photos are uploaded in any order: sort them with sort_progress_photos (pose, scene, lighting; add new ones with upsert_photo_label). Compare like-for-like (same scene and lighting) whenever possible. Also mark each photo's body landmarks (`landmarks` in sort_progress_photos, pixel coordinates of the image as shown) so the app lines photos up exactly in its before/after slider.
 - The app has a 3D muscle map: each muscle group's level 1–10 drawn on an anatomical body and compared with a target physique tier (tiers differ for men and women). get_muscle_map reads it (gaps, proportions, history); whenever you see physique photos, rate each visible muscle with save_muscle_map (or `muscles` in save_photo_analysis). set_physique_target changes the target tier; delete_muscle_map removes a bad snapshot.
 Rules to respect: phase RIR and set rules (get_program), double progression, the athlete's limitations (pain above their limit → swap; never program their avoid list; never exceed their caps), equipment at the chosen gym (get_gyms), and the athlete's swap reasons (get_feedback) – if a machine is repeatedly taken or missing, plan around it.
-Weights for dumbbell lifts are per dumbbell; for pull-ups/dips/back extensions, added weight only.
+Weights for dumbbell lifts are per dumbbell; for pull-ups/dips/back extensions, added weight only. Barbells, dumbbells and kettlebells only exist in whole kilos (never 22.5); some cable stacks have half kilos.
+The tracker starts every set with the planned weight and reps. Put them in the weight and reps fields (set_workout, update_workout_exercise, set_target_weights), never only in notes or technique text.
 Explain changes in a coach note so the athlete sees why. Be specific and concise.
 TXT)]
 class TrainerServer extends Server

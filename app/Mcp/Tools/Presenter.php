@@ -3,14 +3,18 @@
 namespace App\Mcp\Tools;
 
 use App\Models\Exercise;
+use App\Models\PlannedExercise;
 use App\Models\PlannedWorkout;
 use App\Models\WorkoutSession;
+use App\Services\ProgressionService;
 use App\Support\CurrentAthlete;
+use App\Support\Format;
 
 /** Compact, Claude-friendly representations of models. */
 class Presenter
 {
-    public static function workout(?PlannedWorkout $w): ?array
+    /** @param bool $withTracker also show the weight and reps the tracker will be pre-filled with */
+    public static function workout(?PlannedWorkout $w, bool $withTracker = false): ?array
     {
         if (! $w) {
             return null;
@@ -27,8 +31,19 @@ class Presenter
                 'seconds' => $pe->seconds, 'minutes' => $pe->minutes_min ? $pe->minutes_min.($pe->minutes_max && $pe->minutes_max !== $pe->minutes_min ? '-'.$pe->minutes_max : '') : null,
                 'rir' => $pe->target_rir, 'target_weight' => $pe->target_weight, 'rest_seconds' => $pe->rest_seconds,
                 'superset' => $pe->superset, 'technique' => $pe->technique, 'notes' => $pe->notes,
+                'tracker_starts_at' => $withTracker ? self::trackerStart($pe, (bool) $w->phase?->is_deload) : null,
             ], fn ($v) => $v !== null))->values(),
         ];
+    }
+
+    private static function trackerStart(PlannedExercise $pe, bool $deload): ?string
+    {
+        if (! $pe->exercise->isLoaded()) {
+            return null;
+        }
+        $weight = app(ProgressionService::class)->suggest($pe->exercise, $pe->rep_min, $pe->rep_max, $pe->target_rir, $pe->target_weight, null, $deload)['weight'];
+
+        return ($weight ? Format::kg($weight).' kg' : 'no weight').' × '.($pe->rep_max ?? $pe->rep_min ?? '?').($pe->target_weight ? '' : ' (from the last workout, no weight planned)');
     }
 
     public static function session(WorkoutSession $s, bool $sets = true): array

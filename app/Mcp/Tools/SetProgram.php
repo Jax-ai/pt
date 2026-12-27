@@ -15,6 +15,7 @@ Build (or rebuild) the athlete's whole program in one call: start date and lengt
 - phases cover days 1..days without overlap. Each: key, name, start_day, end_day, rir ("2" or "1-2"), set_mode (see get_program set_modes; "peak" turns the last 4 days into 2 × pump, rest + walk, scan + pump), optional recovery_cycle_days (split days that become recovery during this phase), deload, focus, notes, and nutrition if you have it (calories together with protein_min/max, carbs and fat_min/max).
 - split: up to 7 days (cycle_day 1 = the start date's weekday). type lift / pump / recovery / cardio / rest. Exercises are library slugs (list_exercises; add missing ones with upsert_exercise) with "as listed" sets; phase set modes adjust them. Respect the athlete's limitations (get_overview athlete.limitations): skip their avoid list and joints they can't load.
 - strength_test (optional): lifts tested before Day 1 to set starting weights: exercise, reps ("8-10" or "AMRAP"), rest seconds, note. Omit to keep the current protocol; [] removes it.
+- Weights are not part of the split: they come from the strength test. Afterwards, set the ones listed under without_weight with set_target_weights. Re-running set_program also drops weights set that way.
 Re-running it keeps trained days and days you customised, rebuilds the rest, and removes untrained days outside the new range.
 TXT)]
 #[IsDestructive]
@@ -76,6 +77,6 @@ class SetProgram extends BaseTool
             CoachNote::create(['date' => $program->today(), 'type' => 'program_change', 'title' => 'Your program', 'body' => $request->get('reason')]);
         }
 
-        return $this->json(['saved' => true] + $summary);
+        return $this->json(['saved' => true] + $summary + $this->missingWeights());
     }
 }

@@ -26,7 +26,7 @@ class UpsertExercise extends BaseTool
             'category' => $schema->string()->enum(['strength', 'cardio', 'mobility', 'core']),
             'mechanic' => $schema->string()->enum(['compound', 'isolation']),
             'region' => $schema->string()->enum(['upper', 'lower', 'core', 'full']),
-            'load_type' => $schema->string()->enum(['barbell', 'dumbbell', 'kettlebell', 'machine', 'cable', 'bodyweight', 'time']),
+            'load_type' => $schema->string()->enum(['barbell', 'dumbbell', 'kettlebell', 'machine', 'cable', 'bodyweight', 'time'])->description('Required for a new exercise: it decides which weights exist (dumbbells, barbells and kettlebells: whole kilos)'),
             'measure' => $schema->string()->enum(['reps', 'time', 'duration'])->description('reps, time (seconds per set) or duration (minutes)'),
             'primary_muscles' => $list('e.g. ["chest"]'), 'secondary_muscles' => $list(''),
             'equipment' => $list('Equipment keys from get_gyms equipment_catalogue'),
@@ -46,7 +46,8 @@ class UpsertExercise extends BaseTool
         $ex = Exercise::firstOrNew(['slug' => $slug]);
         if (! $ex->exists) {
             abort_if(! $request->get('name'), 422, 'name is required for a new exercise.');
-            $ex->fill(['category' => 'strength', 'mechanic' => 'compound', 'region' => 'upper', 'load_type' => 'machine', 'measure' => 'reps', 'source' => 'claude']);
+            abort_if(! $request->get('load_type'), 422, 'load_type is required for a new exercise.');
+            $ex->fill(['category' => 'strength', 'mechanic' => 'compound', 'region' => 'upper', 'measure' => 'reps', 'source' => 'claude']);
         }
         $map = ['name', 'category', 'mechanic', 'region', 'load_type', 'measure', 'primary_muscles', 'secondary_muscles', 'equipment', 'instructions', 'cues', 'mistakes', 'weight_note', 'video_url', 'alternatives'];
         foreach ($map as $k) {

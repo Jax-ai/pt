@@ -9,7 +9,7 @@ use Laravel\Mcp\Response;
 use Laravel\Mcp\Server\Attributes\Description;
 use Laravel\Mcp\Server\Tools\Annotations\IsDestructive;
 
-#[Description('Rebuild planned days from the split template + phase rules + latest strength-test weights. By default custom days (set by you or the athlete) and already-trained days are kept; reset_custom=true reverts custom days in range back to the program.')]
+#[Description('Rebuild planned days from the split template + phase rules + latest strength-test weights. By default custom days (set by you or the athlete) and already-trained days are kept, and so are weights set with set_target_weights; reset_custom=true reverts custom days and weights in range back to the program.')]
 #[IsDestructive]
 class RegenerateProgram extends BaseTool
 {
@@ -37,6 +37,6 @@ class RegenerateProgram extends BaseTool
             PlannedWorkout::where('is_custom', true)->whereBetween('day_number', [$from, $to])->whereDoesntHave('sessions', fn ($q) => $q->where('status', '!=', 'abandoned'))->update(['is_custom' => false]);
         }
 
-        return $this->json(['regenerated_days' => $p->generate($from, $to)]);
+        return $this->json(['regenerated_days' => $p->generate($from, $to, keepCoachWeights: ! $request->get('reset_custom'))] + $this->missingWeights());
     }
 }

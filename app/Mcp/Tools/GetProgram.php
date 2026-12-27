@@ -39,8 +39,8 @@ class GetProgram extends BaseTool
                     'seconds' => $e->seconds, 'minutes' => $e->minutes_min ? $e->minutes_min.'-'.$e->minutes_max : null, 'superset' => $e->superset, 'extra_set_in_intensification' => $e->extra_set_in_intensification ?: null, 'note' => $e->note])),
             ]),
             'rules' => [
-                'progression' => 'Double progression: top of the rep range on every set at the target RIR → +2.5 kg upper / +5 kg lower (machines: one pin). Within range → same weight, beat one set by a rep. Below the range → −5%. Failing early 2 sessions running across several lifts → check sleep/food, consider an early deload.',
-                'e1rm' => 'e1RM = weight × (1 + (reps + RIR)/30). Working weight = e1RM ÷ (1 + (target reps + target RIR)/30), rounded down to 2.5 kg.',
+                'progression' => 'Double progression: top of the rep range on every set at the target RIR → one step up (barbell +5 kg; dumbbell +2 kg per hand, +4 kg for legs; cable/machine +2.5 kg, +5 kg for legs, or one pin). Within range → same weight, beat one set by a rep. Below the range → about −5%, at least one step. A planned target weight always wins over this rule in the tracker, so move planned weights up yourself (set_target_weights). Failing early 2 sessions running across several lifts → check sleep/food, consider an early deload.',
+                'e1rm' => 'e1RM = weight × (1 + (reps + RIR)/30). Working weight = e1RM ÷ (1 + (target reps + target RIR)/30), rounded down to a multiple of 5 kg (barbell), 2 kg (dumbbell) or 2.5 kg (cable/machine).',
                 'limitations' => $athlete->limitationList()
                     ? 'For each limitation: pain above its pain_limit (0–10) during an exercise that loads the joint, or still there next morning → swap that exercise for the week. Exercises list the joints they load (list_exercises → joints). "avoid" slugs are never programmed; "caps" are max kg per exercise slug and the app never suggests more. Change them with set_limitations.'
                     : 'No limitations recorded. If the athlete mentions an injury, record it with set_limitations.',

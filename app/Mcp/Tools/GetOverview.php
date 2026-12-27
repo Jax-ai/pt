@@ -54,7 +54,7 @@ class GetOverview extends BaseTool
                 'Ask which gym(s) and how many days a week they can train, then build the program with set_program (phases, 7-day split, nutrition per phase, optional strength test).',
                 'Set the body-composition targets for the end of the program (set_athlete_profile body_targets), rate the muscle map from photos (save_muscle_map), and explain the plan in a coach note.',
             ],
-            'today_workout' => Presenter::workout($p->workoutFor($today)),
+            'today_workout' => Presenter::workout($p->workoutFor($today), true),
             'active_session' => ($a = WorkoutSession::active()) ? Presenter::session($a, true) : null,
             'next_7_days' => $week,
             'weight' => ['latest' => $stats->latestWeight()?->only(['date', 'weight']), 'target_today' => $stats->targetWeightOn($today), 'weekly' => $stats->weeklyWeights()->take(-6)->values(), 'calorie_advice' => $stats->calorieAdvice()],

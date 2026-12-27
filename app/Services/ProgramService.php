@@ -129,8 +129,11 @@ class ProgramService
         ];
     }
 
-    /** Generate (or regenerate) planned workouts for a day range. Custom days are kept unless $force. */
-    public function generate(int $fromDay = 1, ?int $toDay = null, bool $force = false): int
+    /**
+     * Generate (or regenerate) planned workouts for a day range. Custom days are kept unless $force. Weights Claude set
+     * by hand stay on exercises that keep their rep range, unless $keepCoachWeights is false.
+     */
+    public function generate(int $fromDay = 1, ?int $toDay = null, bool $force = false, bool $keepCoachWeights = true): int
     {
         if (! $this->hasProgram()) {
             return 0;
@@ -138,7 +141,7 @@ class ProgramService
         $toDay = min($toDay ?? $this->totalDays(), $this->totalDays());
         $count = 0;
 
-        DB::transaction(function () use ($fromDay, $toDay, $force, &$count) {
+        DB::transaction(function () use ($fromDay, $toDay, $force, $keepCoachWeights, &$count) {
             for ($day = max(1, $fromDay); $day <= $toDay; $day++) {
                 $date = $this->dateForDay($day);
                 $existing = PlannedWorkout::whereDate('date', $date->toDateString())->first();
@@ -148,8 +151,13 @@ class ProgramService
                 if ($existing && $existing->sessions()->where('status', '!=', 'abandoned')->exists() && ! $force) {
                     continue; // already trained this day; keep what was planned
                 }
+                $coachWeights = $keepCoachWeights && $existing ? $existing->exercises()->where('is_coach_weight', true)->get() : collect();
                 $existing?->exercises()->delete();
-                $this->buildDay($day, $existing);
+                $workout = $this->buildDay($day, $existing);
+                foreach ($coachWeights as $old) {
+                    $workout->exercises->where('exercise_id', $old->exercise_id)->where('rep_min', $old->rep_min)->where('rep_max', $old->rep_max)
+                        ->each->update(['target_weight' => $old->target_weight, 'is_coach_weight' => true]);
+                }
                 $count++;
             }
         });
@@ -295,7 +303,7 @@ class ProgramService
                 $workout->exercises()->create([
                     'exercise_id' => $ex->id, 'position' => $i + 1, 'sets' => $e['sets'] ?? 3, 'rep_min' => $repMin, 'rep_max' => $repMax,
                     'seconds' => $e['seconds'] ?? null, 'minutes_min' => $minMin, 'minutes_max' => $minMax,
-                    'target_rir' => $e['rir'] ?? ($phase?->rir), 'target_weight' => $e['weight'] ?? null,
+                    'target_rir' => $e['rir'] ?? ($phase?->rir), 'target_weight' => isset($e['weight']) ? app(ProgressionService::class)->plannableWeight($ex, (float) $e['weight']) : null,
                     'rest_seconds' => $e['rest_seconds'] ?? $ex->defaultRest(), 'superset' => $e['superset'] ?? null,
                     'technique' => $e['technique'] ?? null, 'notes' => $e['notes'] ?? null,
                 ]);
@@ -378,7 +386,7 @@ class ProgramService
 
             return [
                 'start' => $start->toDateString(), 'end' => $start->addDays($days - 1)->toDateString(), 'days' => $days,
-                'phases' => count($phases), 'split_days' => count($split), 'planned_days' => $this->generate(1), 'removed_days' => $removed,
+                'phases' => count($phases), 'split_days' => count($split), 'planned_days' => $this->generate(1, keepCoachWeights: false), 'removed_days' => $removed,
             ];
         });
     }

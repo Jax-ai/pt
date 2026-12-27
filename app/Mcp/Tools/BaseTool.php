@@ -2,7 +2,11 @@
 
 namespace App\Mcp\Tools;
 
+use App\Models\Exercise;
+use App\Models\PlannedExercise;
 use App\Services\ProgramService;
+use App\Services\ProgressionService;
+use App\Support\Format;
 use Carbon\CarbonImmutable;
 use Illuminate\Validation\ValidationException;
 use Laravel\Mcp\Request;
@@ -63,6 +67,36 @@ abstract class BaseTool extends Tool
     protected function json(mixed $data): Response
     {
         return Response::text(json_encode($data, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_PRESERVE_ZERO_FRACTION));
+    }
+
+    /** Why a requested weight was not saved as given (it doesn't exist, or it is above the athlete's cap). Null if it was. */
+    protected function weightChange(Exercise $exercise, float $requested, ?float $saved): ?string
+    {
+        if (abs($requested - (float) $saved) < 0.01) {
+            return null;
+        }
+        $cap = app(ProgressionService::class)->cap($exercise);
+        $why = $cap && $requested > $cap['kg'] ? 'the athlete\'s cap is '.Format::kg($cap['kg']).' kg' : $exercise->load_type.'s only exist in whole kilos';
+
+        return $exercise->slug.': '.Format::kg($requested).' → '.Format::kg($saved ?? 0.0).' kg ('.$why.')';
+    }
+
+    /**
+     * Loaded lifts in the coming two weeks that have no planned weight, for tools that rebuild days.
+     *
+     * @return array{without_weight?: list<string>, hint?: string}
+     */
+    protected function missingWeights(): array
+    {
+        $today = $this->program()->today();
+        $slugs = PlannedExercise::whereNull('target_weight')->with('exercise')
+            ->whereHas('workout', fn ($q) => $q->whereDate('date', '>=', $today->toDateString())->whereDate('date', '<=', $today->addDays(13)->toDateString()))
+            ->get()->filter(fn (PlannedExercise $pe) => $pe->exercise->isLoaded())->map(fn (PlannedExercise $pe) => $pe->exercise->slug)->unique()->values()->all();
+
+        return $slugs === [] ? [] : [
+            'without_weight' => $slugs,
+            'hint' => 'These lifts have no planned weight in the next 14 days. Set one with set_target_weights where you know it (get_exercise_history); the others start from the athlete\'s last workout.',
+        ];
     }
 
     protected function program(): ProgramService

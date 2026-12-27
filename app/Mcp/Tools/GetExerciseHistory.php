@@ -2,6 +2,7 @@
 
 namespace App\Mcp\Tools;
 
+use App\Models\PlannedExercise;
 use App\Models\SessionExercise;
 use App\Services\ExerciseResolver;
 use App\Services\ProgressionService;
@@ -11,7 +12,7 @@ use Laravel\Mcp\Response;
 use Laravel\Mcp\Server\Attributes\Description;
 use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
 
-#[Description('History of one exercise: every logged session\'s sets, best e1RM per session, the strength-test e1RM, and the app\'s double-progression suggestion for next time.')]
+#[Description('History of one exercise: every logged session\'s sets, best e1RM per session, the strength-test e1RM, and the app\'s double-progression suggestion for next time (next_planned.suggestion). The tracker uses next_planned.target_weight, so if the two differ and you agree with the suggestion, save it with set_target_weights.')]
 #[IsReadOnly]
 class GetExerciseHistory extends BaseTool
 {
@@ -30,7 +31,7 @@ class GetExerciseHistory extends BaseTool
         $ex = ExerciseResolver::resolve($request->get('exercise'));
         $prog = app(ProgressionService::class);
         $rows = SessionExercise::where('exercise_id', $ex->id)->whereHas('sets')->with(['sets', 'session'])->orderByDesc('id')->limit((int) ($request->get('limit') ?? 12))->get();
-        $next = \App\Models\PlannedExercise::where('exercise_id', $ex->id)->whereHas('workout', fn ($q) => $q->whereDate('date', '>=', $this->program()->today()->toDateString()))->with('workout')->get()->sortBy('workout.date')->first();
+        $next = PlannedExercise::where('exercise_id', $ex->id)->whereHas('workout', fn ($q) => $q->whereDate('date', '>=', $this->program()->today()->toDateString()))->with('workout.phase')->get()->sortBy('workout.date')->first();
 
         return $this->json([
             'exercise' => Presenter::exercise($ex),
@@ -39,7 +40,7 @@ class GetExerciseHistory extends BaseTool
             'sessions' => $rows->map(fn ($se) => ['date' => $se->session->date->toDateString(), 'target' => $se->prescription().' @RIR '.$se->target_rir,
                 'sets' => $se->sets->map(fn ($s) => ['kg' => $s->weight, 'reps' => $s->reps, 'rir' => $s->rir, 'failed' => $s->is_failure, 'e1rm' => $s->e1rm()])]),
             'next_planned' => $next ? ['date' => $next->workout->date->toDateString(), 'planned_exercise_id' => $next->id, 'prescription' => $next->prescription(), 'rir' => $next->target_rir, 'target_weight' => $next->target_weight,
-                'suggestion' => $prog->suggest($ex, $next->rep_min, $next->rep_max, $next->target_rir, $next->target_weight)] : null,
+                'suggestion' => $prog->suggest($ex, $next->rep_min, $next->rep_max, $next->target_rir, null, null, (bool) $next->workout->phase?->is_deload)] : null,
         ]);
     }
 }

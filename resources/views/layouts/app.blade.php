@@ -36,10 +36,13 @@
 
     {{-- Desktop side rail --}}
     <aside class="fixed inset-y-0 left-0 z-30 hidden w-60 flex-col border-r border-line bg-sunken/80 px-3 py-5 backdrop-blur lg:flex">
-        <a href="{{ route('dashboard') }}" wire:navigate class="mb-8 flex items-center gap-2.5 px-2">
-            <span class="grid size-9 place-items-center rounded-md bg-brand text-brand-ink"><x-icon name="bolt" class="size-5" /></span>
-            <span class="font-display text-2xl leading-none">PT Coach</span>
-        </a>
+        <div class="mb-8 flex items-center justify-between gap-2 px-2">
+            <a href="{{ route('dashboard') }}" wire:navigate class="flex items-center gap-2.5">
+                <span class="grid size-9 place-items-center rounded-md bg-brand text-brand-ink"><x-icon name="bolt" class="size-5" /></span>
+                <span class="font-display text-2xl leading-none">PT Coach</span>
+            </a>
+            <x-refresh-button class="border-transparent bg-transparent" />
+        </div>
         <nav class="flex flex-1 flex-col gap-1">
             @foreach ($nav as $item)
                 @php $on = request()->routeIs(...$item['match']); @endphp
@@ -59,7 +62,17 @@
     @endauth
 
     <div class="@auth lg:pl-60 @endauth">
-        <main class="mx-auto w-full max-w-5xl px-4 pb-28 pt-[max(env(safe-area-inset-top),1rem)] sm:px-6 lg:pb-12 lg:pt-8">
+        <main class="group/main mx-auto w-full max-w-5xl px-4 pb-28 pt-[max(env(safe-area-inset-top),1rem)] sm:px-6 lg:pb-12 lg:pt-8">
+            @auth
+            {{-- Phone top bar. A running workout has its own sticky header with the refresh button in it. --}}
+            <div class="mb-1 flex items-center justify-between group-has-[[data-workout-header]]/main:hidden lg:hidden">
+                <a href="{{ route('dashboard') }}" wire:navigate class="flex items-center gap-2">
+                    <span class="grid size-7 place-items-center rounded-md bg-brand text-brand-ink"><x-icon name="bolt" class="size-4" /></span>
+                    <span class="font-display text-lg leading-none">PT Coach</span>
+                </a>
+                <x-refresh-button />
+            </div>
+            @endauth
             {{ $slot }}
         </main>
     </div>
@@ -81,6 +94,19 @@
             @endforeach
         </div>
     </nav>
+    @endauth
+
+    @auth
+    {{-- Pull down to refresh (resources/js/refresh.js): follows the finger, fills when letting go will refresh. --}}
+    <div x-data x-show="$store.refresh.pull > 0 || $store.refresh.busy" x-cloak aria-hidden="true"
+         class="pointer-events-none fixed inset-x-0 top-0 z-[55] flex justify-center pt-[env(safe-area-inset-top)]">
+        <div class="grid size-11 place-items-center rounded-full border shadow-lg shadow-black/20"
+             :class="[$store.refresh.ready || $store.refresh.busy ? 'border-brand bg-brand text-brand-ink' : 'border-line-2 bg-card text-fg', !$store.refresh.dragging && 'transition-transform duration-200']"
+             :style="`transform: translateY(${$store.refresh.busy ? 16 : $store.refresh.pull - 44}px)`">
+            <x-icon name="rotate" class="size-5" ::class="$store.refresh.busy && 'animate-spin'"
+                    ::style="$store.refresh.busy ? '' : `transform: rotate(${$store.refresh.pull * 4}deg)`" />
+        </div>
+    </div>
     @endauth
 
     {{-- Connection & sync banner (state lives in $store.net, see resources/js/pwa.js) --}}

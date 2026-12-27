@@ -15,7 +15,7 @@ class PlannedExercise extends Model
 
     protected function casts(): array
     {
-        return ['target_weight' => 'float'];
+        return ['target_weight' => 'float', 'is_coach_weight' => 'boolean'];
     }
 
     public function exercise(): BelongsTo

@@ -38,7 +38,7 @@
             @if ($weights)
                 <section class="card card-pad">
                     <p class="eyebrow mb-1">Working weights at RIR 2</p>
-                    <p class="mb-3 text-sm text-dim">e1RM ÷ (1 + (reps + RIR) / 30), rounded down to 2.5 kg</p>
+                    <p class="mb-3 text-sm text-dim">e1RM ÷ (1 + (reps + RIR) / 30), rounded down to a weight you can load</p>
                     <div class="overflow-x-auto"><table class="w-full text-sm">
                         <thead><tr class="text-[11px] uppercase tracking-wider text-mute"><th class="py-2 text-left font-medium">Lift</th><th class="font-medium">×5</th><th class="font-medium">×8</th><th class="font-medium">×10</th><th class="font-medium">×12</th></tr></thead>
                         <tbody>@foreach ($weights as $w)<tr class="border-t border-line text-center"><td class="py-2 text-left">{{ $w['exercise'] }}</td><td class="num text-base">{{ Format::kg($w['x5']) }}</td><td class="num text-base">{{ Format::kg($w['x8']) }}</td><td class="num text-base">{{ Format::kg($w['x10']) }}</td><td class="num text-base">{{ Format::kg($w['x12']) }}</td></tr>@endforeach</tbody>
@@ -103,7 +103,7 @@
             <section class="card overflow-hidden" wire:key="entry-{{ $current->id }}-{{ $current->attempts->count() }}"
                      x-data="{ w: @js($prev?->weight), r: null, rir: 1, k: 0, m: @js($current->machine ?? ''), n: '',
                         get e1() { return (this.w > 0 && this.r > 0) ? Math.round(this.w * (1 + (+this.r + +this.rir) / 30) * 10) / 10 : null },
-                        warm(p) { return this.w ? Math.round(this.w * p / 2.5) * 2.5 : '–' } }">
+                        warm(p) { return this.w ? Math.round(this.w * p / {{ $ex->loadStep() }}) * {{ $ex->loadStep() }} : '–' } }">
                 <div class="flex gap-4 p-4">
                     <x-exercise-sheet :exercise="$ex" class="shrink-0"><x-demo :exercise="$ex" class="size-28 rounded-2xl" /></x-exercise-sheet>
                     <div class="min-w-0">
@@ -126,7 +126,7 @@
                 <div class="space-y-4 border-t border-line p-4">
                     <div class="grid grid-cols-2 gap-3">
                         <div><p class="label">{{ $current->is_amrap ? 'Added weight (kg)' : 'Weight ('.$ex->loadLabel().')' }}</p>
-                            <div class="stepper h-14"><button type="button" x-on:click="w = Math.max(0, (+w || 0) - 2.5)">−</button><input type="text" inputmode="decimal" x-model.number="w"><button type="button" x-on:click="w = (+w || 0) + 2.5">+</button></div></div>
+                            <div class="stepper h-14"><button type="button" x-on:click="w = Math.max(0, (+w || 0) - {{ $ex->stepperStep() }})">−</button><input type="text" inputmode="decimal" x-model.number="w"><button type="button" x-on:click="w = (+w || 0) + {{ $ex->stepperStep() }}">+</button></div></div>
                         <div><p class="label">Reps</p>
                             <div class="stepper h-14"><button type="button" x-on:click="r = Math.max(0, (+r || 0) - 1)">−</button><input type="number" inputmode="numeric" x-model.number="r"><button type="button" x-on:click="r = (+r || 0) + 1">+</button></div></div>
                     </div>

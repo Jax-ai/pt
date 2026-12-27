@@ -27,6 +27,6 @@ class ExerciseResolver
 
     public static function resolve(string|int $ref): Exercise
     {
-        return self::find($ref) ?? throw new InvalidArgumentException("Unknown exercise '{$ref}'. Use list_exercises to find a slug, or create_exercise to add it.");
+        return self::find($ref) ?? throw new InvalidArgumentException("Unknown exercise '{$ref}'. Use list_exercises to find a slug, or upsert_exercise to add it.");
     }
 }

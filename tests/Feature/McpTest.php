@@ -15,8 +15,10 @@ use App\Models\PlannedWorkout;
 use App\Models\ProgressPhoto;
 use App\Services\ImageService;
 use App\Services\ProgramService;
+use App\Services\WorkoutService;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
+use PHPUnit\Framework\Attributes\DataProvider;
 
 class McpTest extends PtTestCase
 {
@@ -56,8 +58,8 @@ class McpTest extends PtTestCase
             'date' => 'today', 'title' => 'Home dumbbell upper', 'notes' => 'No gym today – dumbbells to 20 kg.',
             'exercises' => [
                 ['exercise' => 'dumbbell-floor-press', 'sets' => 4, 'reps' => '10-15', 'rir' => '1-2', 'weight' => 20],
-                ['exercise' => 'one-arm-dumbbell-row', 'sets' => 4, 'reps' => '10-12'],
-                ['exercise' => 'Dumbbell lateral raise', 'sets' => 3, 'reps' => '15-20', 'technique' => 'Myo-reps on the last set'],
+                ['exercise' => 'one-arm-dumbbell-row', 'sets' => 4, 'reps' => '10-12', 'weight' => 20],
+                ['exercise' => 'Dumbbell lateral raise', 'sets' => 3, 'reps' => '15-20', 'weight' => 8, 'technique' => 'Myo-reps on the last set'],
                 ['exercise' => 'plank', 'sets' => 3, 'seconds' => 45],
             ],
         ])->assertOk()->assertSee('Home dumbbell upper');
@@ -76,6 +78,101 @@ class McpTest extends PtTestCase
 
         TrainerServer::tool(Tools\SetWorkout::class, ['date' => 'today', 'title' => 'x', 'exercises' => [['exercise' => 'unicorn-press']]])
             ->assertHasErrors(["Unknown exercise 'unicorn-press'"]);
+    }
+
+    public function test_set_workout_saves_weights_that_exist_and_shows_what_the_tracker_starts_with(): void
+    {
+        TrainerServer::tool(Tools\SetWorkout::class, ['date' => 'today', 'title' => 'Upper', 'exercises' => [
+            ['exercise' => 'dumbbell-bench-press', 'reps' => '8-10', 'weight' => 22.5],
+            ['exercise' => 'cable-curl', 'reps' => '12', 'target_weight' => 12.5],
+            ['exercise' => 'plank', 'seconds' => 45],
+        ]])->assertOk()
+            ->assertSee('"tracker_starts_at": "22 kg × 10"')
+            ->assertSee('"tracker_starts_at": "12.5 kg × 12"')
+            ->assertSee('dumbbell-bench-press: 22.5 → 22 kg (dumbbells only exist in whole kilos)');
+        $press = PlannedWorkout::whereDate('date', '2026-12-01')->first()->exercises()->first();
+
+        TrainerServer::tool(Tools\UpdateWorkoutExercise::class, ['planned_exercise_id' => $press->id, 'weight' => 27.5])->assertOk();
+        $this->assertSame(27.0, $press->fresh()->target_weight);
+
+        TrainerServer::tool(Tools\SetTargetWeights::class, ['exercise' => 'dumbbell-bench-press', 'weight' => 17.5])->assertOk()->assertSee('17.5 → 17 kg');
+        $this->assertSame(17.0, $press->fresh()->target_weight);
+
+        TrainerServer::tool(Tools\UpdateWorkoutExercise::class, ['planned_exercise_id' => $press->id, 'exercise' => 'pec-deck'])->assertHasErrors(['Give a weight for pec-deck too']);
+        $this->assertSame('dumbbell-bench-press', $press->fresh()->exercise->slug);
+    }
+
+    /** @return array<string, array{array<string, mixed>, string}> */
+    public static function incompleteLifts(): array
+    {
+        return [
+            'no weight' => [['exercise' => 'cable-curl', 'reps' => '10-12'], 'cable-curl needs a weight'],
+            'no reps' => [['exercise' => 'cable-curl', 'weight' => 20], 'cable-curl needs reps'],
+            'decimal comma' => [['exercise' => 'cable-curl', 'reps' => '10', 'weight' => '22,5'], 'weight must be a plain number of kg'],
+            'reps per set' => [['exercise' => 'cable-curl', 'reps' => '12, 10, 8', 'weight' => 20], 'reps must look like'],
+        ];
+    }
+
+    /** @param array<string, mixed> $lift */
+    #[DataProvider('incompleteLifts')]
+    public function test_set_workout_refuses_a_lift_the_tracker_could_not_pre_fill(array $lift, string $message): void
+    {
+        $before = PlannedWorkout::whereDate('date', '2026-12-01')->value('title');
+
+        TrainerServer::tool(Tools\SetWorkout::class, ['date' => 'today', 'title' => 'New', 'exercises' => [$lift]])->assertHasErrors([$message]);
+
+        $this->assertSame($before, PlannedWorkout::whereDate('date', '2026-12-01')->value('title'));
+    }
+
+    public function test_a_planned_weight_never_exceeds_the_athletes_cap(): void
+    {
+        TrainerServer::tool(Tools\SetLimitations::class, ['limitations' => [['joint' => 'wrist', 'caps' => ['dumbbell-bench-press' => 12.5]]]])->assertOk();
+
+        TrainerServer::tool(Tools\SetWorkout::class, ['date' => 'today', 'title' => 'Upper', 'exercises' => [['exercise' => 'dumbbell-bench-press', 'reps' => '8-10', 'weight' => 20]]])
+            ->assertOk()->assertSee('20 → 12 kg (the athlete\'s cap is 12.5 kg)');
+
+        $this->assertSame(12.0, PlannedWorkout::whereDate('date', '2026-12-01')->first()->exercises()->first()->target_weight);
+    }
+
+    public function test_weights_claude_set_survive_a_rebuild_until_they_are_reset(): void
+    {
+        $weight = fn (): ?float => PlannedWorkout::where('day_number', 1)->first()->exercises()->whereHas('exercise', fn ($q) => $q->where('slug', 'barbell-bench-press'))->first()->target_weight;
+        TrainerServer::tool(Tools\SetTargetWeights::class, ['exercise' => 'barbell-bench-press', 'weight' => 70])->assertOk();
+
+        TrainerServer::tool(Tools\UpdateTemplate::class, ['cycle_day' => 7, 'exercises' => [['exercise' => 'cable-curl', 'sets' => 3, 'reps' => '12-15']]])
+            ->assertOk()->assertSee('without_weight');
+        $this->assertSame(70.0, $weight());
+
+        TrainerServer::tool(Tools\RegenerateProgram::class, ['reset_custom' => true])->assertOk();
+        $this->assertNull($weight());
+    }
+
+    public function test_set_target_weights_reports_an_exercise_that_is_not_planned(): void
+    {
+        TrainerServer::tool(Tools\SetTargetWeights::class, ['exercise' => 'battle-ropes', 'weight' => 10])->assertHasErrors(['Nothing changed']);
+    }
+
+    public function test_a_weight_changed_during_a_workout_reaches_the_tracker_unless_the_lift_was_started(): void
+    {
+        $workouts = app(WorkoutService::class);
+        $session = $workouts->start(app(ProgramService::class)->workoutFor('2026-12-01'), null, null);
+        [$bench, $row] = $session->exercises()->with('exercise')->orderBy('position')->limit(2)->get()->all();
+        $workouts->logSet($bench, 1, ['weight' => 60, 'reps' => 7]);
+        $before = $bench->fresh()->target_weight;
+
+        TrainerServer::tool(Tools\SetTargetWeights::class, ['exercise' => $row->exercise->slug, 'weight' => 42.5])->assertOk()->assertSee('running_workout_updated');
+        TrainerServer::tool(Tools\SetTargetWeights::class, ['exercise' => $bench->exercise->slug, 'weight' => 80])->assertOk()->assertDontSee('running_workout_updated');
+
+        $this->assertSame(42.5, $row->fresh()->target_weight);
+        $this->assertSame($before, $bench->fresh()->target_weight);
+    }
+
+    public function test_replacing_a_workout_that_is_already_running_warns_that_it_keeps_the_old_plan(): void
+    {
+        app(WorkoutService::class)->start(app(ProgramService::class)->workoutFor('2026-12-01'), null, null);
+
+        TrainerServer::tool(Tools\SetWorkout::class, ['date' => 'today', 'title' => 'New', 'exercises' => [['exercise' => 'cable-curl', 'reps' => '10', 'weight' => 20]]])
+            ->assertOk()->assertSee('has already started');
     }
 
     public function test_write_tools(): void

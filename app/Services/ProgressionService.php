@@ -13,9 +13,10 @@ use Illuminate\Support\Collection;
 
 /**
  * Double progression (from the program):
- *  - Top of the rep range on every set at the target RIR → +2.5 kg upper / +5 kg lower (machines: one pin).
+ *  - Top of the rep range on every set at the target RIR → one step up (Exercise::progressionStep).
  *  - Within the range → same weight, beat at least one set by 1 rep.
- *  - Failed below the bottom of the range → drop 5%.
+ *  - Failed below the bottom of the range → drop about 5% (at least one step).
+ * A weight in the plan always wins; the rule is then only shown as a hint.
  */
 class ProgressionService
 {
@@ -47,7 +48,7 @@ class ProgressionService
             ->select('strength_test_entries.*')->first();
     }
 
-    /** Starting weight for a planned set: e1RM ÷ (1 + (mid reps + upper RIR) / 30), rounded down to 2.5 kg. */
+    /** Starting weight for a planned set: e1RM ÷ (1 + (mid reps + upper RIR) / 30), rounded down to a weight that exists. */
     public function programTargetWeight(Exercise $exercise, int $repMin, int $repMax, ?string $rir, float $factor = 1.0): ?float
     {
         $e1rm = $this->testE1rm($exercise);
@@ -56,10 +57,10 @@ class ProgressionService
         }
         $reps = (int) floor(($repMin + $repMax) / 2);
         [, $rirHigh] = Strength::rirRange($rir);
-        $weight = Strength::workingWeight($e1rm * $factor, $reps, $rirHigh) ?: null;
+        $weight = Strength::workingWeight($e1rm * $factor, $reps, $rirHigh, $exercise->loadStep()) ?: null;
         $cap = $this->cap($exercise);
 
-        return $weight !== null && $cap !== null ? min($weight, $cap['kg']) : $weight;
+        return $weight !== null && $cap !== null ? min($weight, $exercise->availableWeight($cap['kg'])) : $weight;
     }
 
     /**
@@ -70,6 +71,14 @@ class ProgressionService
     public function cap(Exercise $exercise): ?array
     {
         return app(CurrentAthlete::class)->user()?->capFor($exercise);
+    }
+
+    /** A weight as it can be planned for the current athlete: one that exists and is within their cap. Null when 0. */
+    public function plannableWeight(Exercise $exercise, float $weight): ?float
+    {
+        $cap = $this->cap($exercise);
+
+        return $exercise->availableWeight($cap ? min($weight, $cap['kg']) : $weight) ?: null;
     }
 
     /** Sets from the most recent finished session of this exercise (excluding the given session). */
@@ -101,9 +110,10 @@ class ProgressionService
     }
 
     /**
-     * Suggested weight for the next session.
+     * Weight for the next session: the planned weight if there is one, otherwise what the progression rule says.
+     * When the two differ, `alt` holds the rule's weight.
      *
-     * @return array{weight: float|null, reason: string, kind: string}
+     * @return array{weight: float|null, reason: string, kind: string, alt?: float, alt_reason?: string}
      */
     public function suggest(Exercise $exercise, ?int $repMin, ?int $repMax, ?string $rir, ?float $planWeight, ?int $excludeSessionId = null, bool $deload = false): array
     {
@@ -117,8 +127,8 @@ class ProgressionService
     /**
      * A limitation's cap always wins over progression and over a planned weight.
      *
-     * @param  array{weight: float|null, reason: string, kind: string}  $suggestion
-     * @return array{weight: float|null, reason: string, kind: string}
+     * @param  array{weight: float|null, reason: string, kind: string, alt?: float, alt_reason?: string}  $suggestion
+     * @return array{weight: float|null, reason: string, kind: string, alt?: float, alt_reason?: string}
      */
     private function applyCap(Exercise $exercise, array $suggestion): array
     {
@@ -130,18 +140,23 @@ class ProgressionService
         if ($suggestion['weight'] === null) {
             return ['reason' => trim($suggestion['reason'].' ('.$limit.')')] + $suggestion;
         }
-        if ($suggestion['weight'] > $cap['kg']) {
+        $allowed = $exercise->availableWeight($cap['kg']);
+        if (max($suggestion['weight'], $suggestion['alt'] ?? 0) > $allowed) {
             unset($suggestion['alt'], $suggestion['alt_reason']);
+            if ($suggestion['weight'] < $allowed) {
+                return $suggestion;
+            }
 
-            return ['weight' => $cap['kg'], 'reason' => 'Capped: '.$limit.'. Add reps or slow the tempo instead of weight.', 'kind' => 'cap'] + $suggestion;
+            return ['weight' => $allowed, 'reason' => 'Capped: '.$limit.'. Add reps or slow the tempo instead of weight.', 'kind' => 'cap'] + $suggestion;
         }
 
         return $suggestion;
     }
 
-    /** @return array{weight: float|null, reason: string, kind: string} */
+    /** @return array{weight: float|null, reason: string, kind: string, alt?: float, alt_reason?: string} */
     private function progress(Exercise $exercise, ?int $repMin, ?int $repMax, ?string $rir, ?float $planWeight, ?int $excludeSessionId, bool $deload): array
     {
+        $planWeight = $planWeight ? $exercise->availableWeight($planWeight) : null;
         $last = $this->lastPerformance($exercise->id, $excludeSessionId);
         if (! $last || $repMin === null) {
             if ($planWeight) {
@@ -162,23 +177,23 @@ class ProgressionService
         $failedBelow = $working->contains(fn ($s) => $s->reps < $repMin);
 
         if ($allTop && $sets->count() >= 1) {
-            $next = $weight + $exercise->progressionStep();
+            $next = $exercise->availableWeight($weight + $exercise->progressionStep());
             $res = ['weight' => $next, 'reason' => 'Hit the top of the range on every set → +'.Format::kg($exercise->progressionStep()).' kg'.(in_array($exercise->load_type, ['machine', 'cable']) ? ' (or one pin)' : ''), 'kind' => 'up'];
         } elseif ($failedBelow) {
-            $next = Strength::roundNearest($weight * 0.95);
-            $res = ['weight' => $next, 'reason' => 'Fell below '.$repMin.' reps last time → drop 5%', 'kind' => 'down'];
+            $step = $exercise->loadStep();
+            $next = max(0, min(Strength::roundNearest($weight * 0.95, $step), $exercise->availableWeight($weight - $step)));
+            $res = ['weight' => $next, 'reason' => 'Fell below '.$repMin.' reps last time → a little lighter', 'kind' => 'down'];
         } else {
-            $res = ['weight' => $weight, 'reason' => 'Same weight – beat at least one set by 1 rep', 'kind' => 'hold'];
+            $res = ['weight' => $exercise->availableWeight($weight), 'reason' => 'Same weight – beat at least one set by 1 rep', 'kind' => 'hold'];
         }
         if ($deload && $res['weight']) {
-            $res['weight'] = Strength::roundDown($res['weight'] * 0.9);
+            $res['weight'] = Strength::roundDown($res['weight'] * 0.9, $exercise->loadStep());
             $res['reason'] = 'Deload: 10% lighter than last time';
             $res['kind'] = 'deload';
         }
-        // Claude (or the user) set an explicit weight for this day: that wins.
-        if ($planWeight && abs($planWeight - ($res['weight'] ?? 0)) > 0.01 && $res['kind'] !== 'deload') {
-            $res['alt'] = $res['weight'];
-            $res['alt_reason'] = $res['reason'];
+        // The day's plan has its own weight (from Claude or the program): that wins.
+        if ($planWeight && abs($planWeight - $res['weight']) > 0.01) {
+            return ['weight' => $planWeight, 'reason' => 'Planned weight', 'kind' => 'plan', 'alt' => $res['weight'], 'alt_reason' => $res['reason']];
         }
 
         return $res;

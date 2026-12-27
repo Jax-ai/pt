@@ -44,14 +44,29 @@ class StrengthTestFlowTest extends PtTestCase
         $c->call('finish');
         $this->assertSame('completed', $test->fresh()->status);
 
-        // Day 1 bench (Phase 1: 3 × 5–7 @ RIR 2–3) → 96 ÷ (1 + (6 + 3)/30) = 73.8 → 72.5 kg.
+        // Day 1 bench (Phase 1: 3 × 5–7 @ RIR 2–3) → 96 ÷ (1 + (6 + 3)/30) = 73.8 → 70 kg (barbells load in 5 kg steps).
         $pe = PlannedExercise::whereHas('workout', fn ($q) => $q->where('day_number', 1))->whereHas('exercise', fn ($q) => $q->where('slug', 'barbell-bench-press'))->first();
-        $this->assertEquals(72.5, $pe->target_weight);
+        $this->assertEquals(70, $pe->target_weight);
         // Incline press is derived at 80% of bench.
         $inc = PlannedExercise::whereHas('workout', fn ($q) => $q->where('day_number', 4))->whereHas('exercise', fn ($q) => $q->where('slug', 'incline-barbell-press'))->first();
         $this->assertNotNull($inc->target_weight);
         // Deload is 10% lighter.
         $deload = PlannedExercise::whereHas('workout', fn ($q) => $q->where('day_number', 22))->whereHas('exercise', fn ($q) => $q->where('slug', 'barbell-bench-press'))->first();
         $this->assertLessThan($pe->target_weight, $deload->target_weight);
+    }
+
+    public function test_no_rest_starts_after_the_last_lift_of_the_test(): void
+    {
+        $c = Livewire::test(StrengthTestPage::class)->call('start');
+        $test = StrengthTest::where('status', 'active')->first();
+        $entries = $test->entries()->get()->sortBy('position');
+        [$first, $last] = [$entries->first(), $entries->last()];
+        $test->entries()->whereNotIn('id', [$first->id, $last->id])->update(['status' => 'skipped']);
+
+        $c->call('log', $first->id, 100, 8, 1, 0, null, null);
+        $this->assertNotNull($test->fresh()->rest_ends_at);
+
+        $c->call('log', $last->id, 30, 12, 1, 0, null, null);
+        $this->assertNull($test->fresh()->rest_ends_at);
     }
 }

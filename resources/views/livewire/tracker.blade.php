@@ -15,7 +15,7 @@
      x-on:pt-resume.window="ptQueue.count() || $wire.$refresh()">
 
     {{-- Sticky session header --}}
-    <header class="sticky top-0 z-30 -mx-4 border-b border-line bg-ink/90 px-4 pb-3 pt-[max(env(safe-area-inset-top),0.75rem)] backdrop-blur-xl sm:-mx-6 sm:px-6 lg:top-0">
+    <header data-workout-header class="sticky top-0 z-30 -mx-4 border-b border-line bg-ink/90 px-4 pb-3 pt-[max(env(safe-area-inset-top),0.75rem)] backdrop-blur-xl sm:-mx-6 sm:px-6 lg:top-0">
         <div class="flex items-center gap-3">
             <div class="min-w-0 flex-1">
                 <p class="truncate text-sm font-semibold">{{ $session->title }}</p>
@@ -31,6 +31,7 @@
                     x-on:click="wake = !wake; localStorage.setItem('pt.wake', wake ? '1' : '0'); wake ? ptWake.on() : ptWake.off()">
                 <x-icon name="phone" class="size-5" />
             </button>
+            <x-refresh-button class="lg:hidden" />
         </div>
         <div class="mt-3 flex gap-1">
             @foreach ($session->exercises as $se)
@@ -85,10 +86,10 @@
             @if (! $timed)
                 <div class="mx-4 mb-3 space-y-1.5 rounded-xl bg-sunken p-3 text-sm">
                     @if ($sg['weight'])
-                        <div class="flex items-center justify-between gap-2"><span class="text-dim">Suggested</span><span class="num text-lg">{{ Format::kg($sg['weight']) }} <span class="text-xs text-mute">{{ $ex->loadLabel() }}</span></span></div>
+                        <div class="flex items-center justify-between gap-2"><span class="text-dim">{{ $sg['kind'] === 'plan' ? 'Planned' : 'Suggested' }}</span><span class="num text-lg">{{ Format::kg($sg['weight']) }} <span class="text-xs text-mute">{{ $ex->loadLabel() }}</span></span></div>
                     @endif
-                    <p class="text-xs {{ ['up' => 'text-mint', 'down' => 'text-rose', 'deload' => 'text-sky', 'cap' => 'text-amber'][$sg['kind']] ?? 'text-mute' }}">{{ $sg['reason'] }}</p>
-                    @if (isset($sg['alt']))<p class="text-xs text-mute">Progression rule says {{ Format::kg($sg['alt']) }} kg: {{ $sg['alt_reason'] }}</p>@endif
+                    @if ($sg['kind'] !== 'plan')<p class="text-xs {{ ['up' => 'text-mint', 'down' => 'text-rose', 'deload' => 'text-sky', 'cap' => 'text-amber'][$sg['kind']] ?? 'text-mute' }}">{{ $sg['reason'] }}</p>@endif
+                    @if (isset($sg['alt']))<p class="text-xs text-mute">Going by your last workout: {{ Format::kg($sg['alt']) }} kg. {{ $sg['alt_reason'] }}</p>@endif
                     @if ($last)<p class="text-xs text-mute">Last ({{ $last['date']->format('j M') }}): <span class="text-dim">{{ $last['text'] }}</span></p>@endif
                 </div>
             @endif
@@ -113,6 +114,8 @@
                 $repTarget = $current->rep_min && $current->rep_max && $current->rep_min !== $current->rep_max ? $current->rep_min.'–'.$current->rep_max : ($current->rep_max ?? $current->rep_min);
                 preg_match_all('/\d+/', (string) $current->target_rir, $rirDigits);
                 $rirTarget = $rirDigits[0] ? [min(array_map('intval', $rirDigits[0])), max(array_map('intval', $rirDigits[0]))] : null;
+                $repGoal = $current->rep_max ?? $current->rep_min;
+                $othersPending = $session->exercises->contains(fn ($e) => $e->status === 'pending' && $e->id !== $current->id);
                 $weightLabel = $ex->load_type === 'bodyweight' ? 'Added weight' : 'Weight';
             @endphp
             <div class="border-t border-line pb-2">
@@ -126,17 +129,18 @@
                         $prevLog = $current->sets->firstWhere('set_number', $n - 1);
                         $lastSet = $last ? $last['sets']->firstWhere('set_number', $n) : null;
                         $firstOpen = ! $log && $current->sets->count() === $n - 1;
+                        // Start from today's plan. Only a weight changed on an earlier set carries over to the next one.
                         $cfg = [
                             'se' => $current->id, 'n' => $n, 'logged' => (bool) $log, 'isNext' => $firstOpen, 'timed' => $timed, 'dur' => $dur,
                             'weight' => $log?->weight ?? $prevLog?->weight ?? $sg['weight'] ?? $lastSet?->weight,
-                            'reps' => $log?->reps ?? $prevLog?->reps ?? $lastSet?->reps ?? $current->rep_max ?? $current->rep_min,
+                            'reps' => $log?->reps ?? $repGoal ?? $prevLog?->reps ?? $lastSet?->reps, 'repGoal' => $repGoal,
                             'secs' => $log?->duration_seconds ?? ($dur ? ($current->minutes_min ?? 20) * 60 : ($current->seconds ?? 45)),
-                            'rir' => $log?->rir ?? null, 'fail' => (bool) $log?->is_failure, 'step' => in_array($ex->load_type, ['dumbbell', 'kettlebell'], true) ? 2 : 2.5,
-                            'rest' => $current->rest_seconds ?? $ex->defaultRest(), 'superset' => (bool) $current->superset, 'rirTarget' => $rirTarget,
+                            'rir' => $log?->rir ?? null, 'fail' => (bool) $log?->is_failure, 'step' => $ex->stepperStep(),
+                            'rest' => $n >= $current->target_sets && ! $othersPending ? 0 : $current->rest_seconds ?? $ex->defaultRest(), 'superset' => (bool) $current->superset, 'rirTarget' => $rirTarget,
                         ];
                         $lastText = $lastSet ? ($timed ? ($dur ? round($lastSet->duration_seconds / 60).' min' : $lastSet->duration_seconds.' s') : Format::kg($lastSet->weight).' × '.$lastSet->reps) : null;
                     @endphp
-                    <div wire:key="set-{{ $current->id }}-{{ $n }}-{{ $log?->updated_at?->timestamp ?? 'new' }}"
+                    <div wire:key="set-{{ $current->id }}-{{ $n }}-{{ $log?->updated_at?->timestamp ?? 'new-'.$ex->id.'-'.$sg['weight'].'x'.$repGoal }}"
                          x-data="{ ...@js($cfg), editing: @js($firstOpen), queued: false,
                             {{-- A set saved on the phone but not yet on the server wins over what the server rendered. --}}
                             init() {
@@ -144,10 +148,11 @@
                                 if (mine) { this.fill(mine.data, true); this.logged = true; this.queued = true; this.editing = false; }
                                 else if (!this.logged && prev) { this.fill(prev.data); this.editing = true; }
                             },
-                            {{-- full: also the effort (RIR / failure); otherwise just carry the load over to the next set. --}}
+                            {{-- full: everything that was logged; otherwise just carry the load over to the next set, whose reps or time stay as planned. --}}
                             fill(d, full = false) {
-                                if (this.timed) { this.secs = d.duration_seconds ?? this.secs; return; }
-                                this.weight = d.weight ?? this.weight; this.reps = d.reps ?? this.reps;
+                                if (this.timed) { if (full) this.secs = d.duration_seconds ?? this.secs; return; }
+                                this.weight = d.weight ?? this.weight;
+                                if (full || !this.repGoal) this.reps = d.reps ?? this.reps;
                                 if (full) { this.rir = d.rir ?? null; this.fail = !!d.is_failure; }
                             },
                             get mins() { return Math.round(this.secs / 60) },
@@ -332,15 +337,17 @@
             if ($current) {
                 $nextBlock = $blocks->first(fn ($b) => $b['items']->contains('id', $current->id));
                 $lastLogged = $current->sets->sortByDesc('set_number')->first();
+                $nextWeight = $lastLogged?->weight ?? $info[$current->id]['suggest']['weight'];
+                $nextReps = $current->rep_max ?? $current->rep_min ?? $lastLogged?->reps;
                 $nextUp = [
                     'name' => $current->exercise->name,
                     'label' => $nextBlock['superset'] ? $nextBlock['members']->search(fn ($m) => $m->id === $current->id) : null,
                     'set' => min($current->sets->count() + 1, $current->target_sets),
                     'of' => $current->target_sets,
                     'hint' => match (true) {
-                        $lastLogged?->reps === null => null,
-                        $lastLogged->weight === null => $lastLogged->reps.' reps',
-                        default => Format::kg($lastLogged->weight).' kg × '.$lastLogged->reps,
+                        $nextReps === null || $current->exercise->isTimed() => null,
+                        ! $nextWeight => $nextReps.' reps',
+                        default => Format::kg($nextWeight).' kg × '.$nextReps,
                     },
                 ];
             }
